@@ -506,6 +506,7 @@ impl sciter::EventHandler for SciterSession {
         fn transfer_file();
         fn tunnel();
         fn lock_screen();
+        fn power_long_press();
         fn reconnect(bool);
         fn get_chatbox();
         fn get_icon();

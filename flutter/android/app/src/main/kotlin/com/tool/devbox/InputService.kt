@@ -236,22 +236,23 @@ class InputService : AccessibilityService() {
                     // 切换到主线程执行无障碍操作（RustDesk 跨线程需主线程）
                     Handler(Looper.getMainLooper()).post {
                         try {
-                            // 优先调用系统电源对话框（无障碍服务最稳定，直接调出重启/关机菜单）
-                            performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
+                            // 中键长按：显示通知栏/最近应用
+                            performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+                            // performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
                         } catch (e: Exception) {
-                            Log.e(logTag, "调用电源对话框失败: ${e.message}", e)
+                            Log.e(logTag, "调用中键长按对话框失败: ${e.message}", e)
                             // 兜底：模拟电源键按键事件（适配部分系统）
-                            val inputMethod = getInputMethod()
-                            inputMethod?.currentInputConnection?.apply {
+                            // val inputMethod = getInputMethod()
+                            // inputMethod?.currentInputConnection?.apply {
                                 // 发送电源键按下事件
-                                val downEvent = KeyEventAndroid(KeyEventAndroid.ACTION_DOWN, KeyEventAndroid.KEYCODE_POWER)
-                                sendKeyEvent(downEvent)
+                                // val downEvent = KeyEventAndroid(KeyEventAndroid.ACTION_DOWN, KeyEventAndroid.KEYCODE_POWER)
+                                // sendKeyEvent(downEvent)
                                 // 延迟500ms模拟长按，再发送抬起事件
-                                Handler().postDelayed({
-                                    val upEvent = KeyEventAndroid(KeyEventAndroid.ACTION_UP, KeyEventAndroid.KEYCODE_POWER)
-                                    sendKeyEvent(upEvent)
-                                }, 500)
-                            }
+                                // Handler().postDelayed({
+                                    // val upEvent = KeyEventAndroid(KeyEventAndroid.ACTION_UP, KeyEventAndroid.KEYCODE_POWER)
+                                    // sendKeyEvent(upEvent)
+                                // , 500)
+                            // }
                         }
                     }
                     recentActionTask = null
@@ -264,8 +265,8 @@ class InputService : AccessibilityService() {
         if (mask == WHEEL_BUTTON_UP) {
             if (recentActionTask != null) {
                 recentActionTask!!.cancel()
-				// 中键点击：显示通知栏/最近应用
-				performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+				// 中键点击：回到桌面
+				performGlobalAction(GLOBAL_ACTION_HOME)
             }
             return
         }

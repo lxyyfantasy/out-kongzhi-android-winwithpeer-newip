@@ -97,3 +97,8 @@ button:disabled {
   opacity: 0.3;
 }
 
+header span#action,
+header span#display {
+  position: relative;
+  top: -5px;
+}

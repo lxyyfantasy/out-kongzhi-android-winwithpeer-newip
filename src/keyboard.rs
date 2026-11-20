@@ -234,6 +234,21 @@ pub mod client {
         key_event
     }
 
+    pub fn event_power() -> KeyEvent {
+        let mut key_event = KeyEvent::new();
+        key_event.set_control_key(ControlKey::Power);
+        key_event.down = true;
+        key_event.mode = KeyboardMode::Legacy.into();
+        key_event
+    }
+
+    pub fn event_power_up() -> KeyEvent {
+        let mut key_event = KeyEvent::new();
+        key_event.set_control_key(ControlKey::Power);
+        key_event.mode = KeyboardMode::Legacy.into();
+        key_event
+    }
+
     #[inline]
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub fn lock_screen() {

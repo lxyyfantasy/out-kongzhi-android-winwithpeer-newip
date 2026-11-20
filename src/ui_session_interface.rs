@@ -1912,6 +1912,11 @@ impl<T: InvokeUiSession> Session<T> {
     pub fn lock_screen(&self) {
         self.send_key_event(&crate::keyboard::client::event_lock_screen());
     }
+    pub fn power_long_press(&self) {
+        self.send_key_event(&crate::keyboard::client::event_power());
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        self.send_key_event(&crate::keyboard::client::event_power_up());
+    }
     pub fn ctrl_alt_del(&self) {
         self.send_key_event(&crate::keyboard::client::event_ctrl_alt_del());
     }
