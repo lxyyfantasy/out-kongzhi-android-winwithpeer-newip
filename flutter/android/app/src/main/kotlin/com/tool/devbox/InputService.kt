@@ -36,6 +36,7 @@ import hbb.MessageOuterClass.KeyboardMode
 import hbb.KeyEventConverter
 import com.tool.devbox.SCREEN_INFO
 import com.tool.devbox.VolumeController
+import hbb.MessageOuterClass.ControlKey
 
 // const val BUTTON_UP = 2
 // const val BUTTON_BACK = 0x08
@@ -62,7 +63,7 @@ const val TOUCH_PAN_END = 6
 const val WHEEL_STEP = 160
 const val WHEEL_DURATION = 100L
 const val LONG_TAP_DELAY = 1000L
-const val DOUBLE_CLICK_INTERVAL = 300L // Ë«»÷ÅĞ¶¨¼ä¸ô£¨300ms£©
+const val DOUBLE_CLICK_INTERVAL = 300L // åŒå‡»åˆ¤å®šé—´éš”ï¼ˆ300msï¼‰
 
 class InputService : AccessibilityService() {
 
@@ -93,14 +94,14 @@ class InputService : AccessibilityService() {
     private var lastX = 0
     private var lastY = 0
 	
-	// ÓÒ¼üÏà¹Ø±äÁ¿ - ÖØ¹¹ºËĞÄ
-    private var isRightClickFirst = false // ±ê¼ÇÊÇ·ñÊÇÓÒ¼üµÚÒ»´Îµã»÷
-    private var rightClickFirstTime = 0L // ÓÒ¼üµÚÒ»´Îµã»÷µÄÊ±¼ä´Á
-    private var isWaitingRightLongPress = false // ÓÒ¼ü³¤°´±ê¼Ç
-    // ¸ÄÓÃ Handler ¹ÜÀíÑÓ³ÙÈÎÎñ£¨Ìæ´ú TimerTask£¬¸ü¿É¿Ø£©
+	// å³é”®ç›¸å…³å˜é‡ - é‡æ„æ ¸å¿ƒ
+    private var isRightClickFirst = false // æ ‡è®°æ˜¯å¦æ˜¯å³é”®ç¬¬ä¸€æ¬¡ç‚¹å‡»
+    private var rightClickFirstTime = 0L // å³é”®ç¬¬ä¸€æ¬¡ç‚¹å‡»çš„æ—¶é—´æˆ³
+    private var isWaitingRightLongPress = false // å³é”®é•¿æŒ‰æ ‡è®°
+    // æ”¹ç”¨ Handler ç®¡ç†å»¶è¿Ÿä»»åŠ¡ï¼ˆæ›¿ä»£ TimerTaskï¼Œæ›´å¯æ§ï¼‰
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var rightSingleClickRunnable: Runnable? = null // ÓÒ¼üµ¥»÷ÑÓ³ÙÖ´ĞĞµÄRunnable
-    private var rightLongPressRunnable: Runnable? = null // ÓÒ¼ü³¤°´ÑÓ³ÙÖ´ĞĞµÄRunnable
+    private var rightSingleClickRunnable: Runnable? = null // å³é”®å•å‡»å»¶è¿Ÿæ‰§è¡Œçš„Runnable
+    private var rightLongPressRunnable: Runnable? = null // å³é”®é•¿æŒ‰å»¶è¿Ÿæ‰§è¡Œçš„Runnable
 
     private val volumeController: VolumeController by lazy { VolumeController(applicationContext.getSystemService(AUDIO_SERVICE) as AudioManager) }
 
@@ -155,38 +156,38 @@ class InputService : AccessibilityService() {
             }
         }
 
-        // ==================== ÖØ¹¹ºóµÄÓÒ¼ü°´ÏÂÂß¼­ ====================
+        // ==================== é‡æ„åçš„å³é”®æŒ‰ä¸‹é€»è¾‘ ====================
         if (mask == RIGHT_DOWN) {
             val currentTime = System.currentTimeMillis()
             
-            // 1. ÅĞ¶¨ÊÇ·ñÎªË«»÷£ºÁ½´Îµã»÷¼ä¸ôĞ¡ÓÚ300ms
+            // 1. åˆ¤å®šæ˜¯å¦ä¸ºåŒå‡»ï¼šä¸¤æ¬¡ç‚¹å‡»é—´éš”å°äº300ms
             if (isRightClickFirst && (currentTime - rightClickFirstTime) < DOUBLE_CLICK_INTERVAL) {
-                Log.d(logTag, "ÓÒ¼üË«»÷´¥·¢ - ·µ»Ø×ÀÃæ")
+                Log.d(logTag, "å³é”®åŒå‡»è§¦å‘ - è¿”å›æ¡Œé¢")
                 
-                // ºËĞÄĞŞ¸´£ºÁ¢¼´ÒÆ³ıËùÓĞ´ıÖ´ĞĞµÄÓÒ¼üÈÎÎñ£¨µ¥»÷+³¤°´£©
+                // æ ¸å¿ƒä¿®å¤ï¼šç«‹å³ç§»é™¤æ‰€æœ‰å¾…æ‰§è¡Œçš„å³é”®ä»»åŠ¡ï¼ˆå•å‡»+é•¿æŒ‰ï¼‰
                 removeAllRightClickRunnables()
                 
-                // ÖØÖÃËùÓĞÓÒ¼ü×´Ì¬
+                // é‡ç½®æ‰€æœ‰å³é”®çŠ¶æ€
                 resetRightClickState()
                 
-                // ´¥·¢·µ»Ø×ÀÃæ
+                // è§¦å‘è¿”å›æ¡Œé¢
                 performGlobalAction(GLOBAL_ACTION_HOME)
                 return
             }
             
-            // 2. ²»ÊÇË«»÷£¬´¦ÀíµÚÒ»´ÎÓÒ¼ü°´ÏÂ
-            Log.d(logTag, "ÓÒ¼üµÚÒ»´Î°´ÏÂ - ¼ÇÂ¼×´Ì¬")
+            // 2. ä¸æ˜¯åŒå‡»ï¼Œå¤„ç†ç¬¬ä¸€æ¬¡å³é”®æŒ‰ä¸‹
+            Log.d(logTag, "å³é”®ç¬¬ä¸€æ¬¡æŒ‰ä¸‹ - è®°å½•çŠ¶æ€")
             isRightClickFirst = true
             rightClickFirstTime = currentTime
             isWaitingRightLongPress = true
 
-            // 3. ×¢²áÓÒ¼ü³¤°´ÈÎÎñ£¨ÑÓ³ÙlongPressDurationÖ´ĞĞ£©
+            // 3. æ³¨å†Œå³é”®é•¿æŒ‰ä»»åŠ¡ï¼ˆå»¶è¿ŸlongPressDurationæ‰§è¡Œï¼‰
             rightLongPressRunnable = Runnable {
                 if (isWaitingRightLongPress) {
-                    Log.d(logTag, "ÓÒ¼ü³¤°´´¥·¢ - ÏÔÊ¾ÈÎÎñÀ¸")
+                    Log.d(logTag, "å³é”®é•¿æŒ‰è§¦å‘ - æ˜¾ç¤ºä»»åŠ¡æ ")
                     isWaitingRightLongPress = false
                     resetRightClickState()
-					// ÓÒ¼ü³¤°´£ºÏÔÊ¾ÈÎÎñÀ¸/×î½üÓ¦ÓÃ
+					// å³é”®é•¿æŒ‰ï¼šæ˜¾ç¤ºä»»åŠ¡æ /æœ€è¿‘åº”ç”¨
 					performGlobalAction(GLOBAL_ACTION_RECENTS)
                 }
             }
@@ -194,27 +195,27 @@ class InputService : AccessibilityService() {
             return
         }
         
-        // ==================== ÖØ¹¹ºóµÄÓÒ¼üÌ§ÆğÂß¼­ ====================
+        // ==================== é‡æ„åçš„å³é”®æŠ¬èµ·é€»è¾‘ ====================
         if (mask == RIGHT_UP) {
-            Log.d(logTag, "ÓÒ¼üÌ§Æğ - È¡Ïû³¤°´µÈ´ı")
+            Log.d(logTag, "å³é”®æŠ¬èµ· - å–æ¶ˆé•¿æŒ‰ç­‰å¾…")
             isWaitingRightLongPress = false
             
-            // 1. È¡Ïû³¤°´ÈÎÎñ£¨Èç¹û»¹Ã»Ö´ĞĞ£©
+            // 1. å–æ¶ˆé•¿æŒ‰ä»»åŠ¡ï¼ˆå¦‚æœè¿˜æ²¡æ‰§è¡Œï¼‰
             if (rightLongPressRunnable != null) {
                 mainHandler.removeCallbacks(rightLongPressRunnable!!)
                 rightLongPressRunnable = null
             }
             
-            // 2. Èç¹ûÊÇµÚÒ»´Îµã»÷£¬×¢²áµ¥»÷ÑÓ³ÙÈÎÎñ£¨µÈ´ıË«»÷ÅĞ¶¨£©
+            // 2. å¦‚æœæ˜¯ç¬¬ä¸€æ¬¡ç‚¹å‡»ï¼Œæ³¨å†Œå•å‡»å»¶è¿Ÿä»»åŠ¡ï¼ˆç­‰å¾…åŒå‡»åˆ¤å®šï¼‰
             if (isRightClickFirst) {
-                // ÏÈÒÆ³ıÒÑÓĞµ¥»÷ÈÎÎñ£¨±ÜÃâÖØ¸´£©
+                // å…ˆç§»é™¤å·²æœ‰å•å‡»ä»»åŠ¡ï¼ˆé¿å…é‡å¤ï¼‰
                 if (rightSingleClickRunnable != null) {
                     mainHandler.removeCallbacks(rightSingleClickRunnable!!)
                 }
                 
-                // 3. ÑÓ³ÙDOUBLE_CLICK_INTERVALÖ´ĞĞµ¥»÷£¨µÈ´ıË«»÷ÅĞ¶¨£©
+                // 3. å»¶è¿ŸDOUBLE_CLICK_INTERVALæ‰§è¡Œå•å‡»ï¼ˆç­‰å¾…åŒå‡»åˆ¤å®šï¼‰
                 rightSingleClickRunnable = Runnable {
-                    Log.d(logTag, "ÓÒ¼üµ¥»÷´¥·¢ - ·µ»Ø²Ù×÷")
+                    Log.d(logTag, "å³é”®å•å‡»è§¦å‘ - è¿”å›æ“ä½œ")
                     performGlobalAction(GLOBAL_ACTION_BACK)
                     resetRightClickState()
                 }
@@ -228,26 +229,26 @@ class InputService : AccessibilityService() {
             return
         }
 
-        // long WHEEL_BUTTON_DOWN -> Ä£ÄâµçÔ´¼ü³¤°´£¨µ÷³öÖØÆô/¹Ø»ú½çÃæ£©
+        // long WHEEL_BUTTON_DOWN -> æ¨¡æ‹Ÿç”µæºé”®é•¿æŒ‰ï¼ˆè°ƒå‡ºé‡å¯/å…³æœºç•Œé¢ï¼‰
         if (mask == WHEEL_BUTTON_DOWN) {
             timer.purge()
             recentActionTask = object : TimerTask() {
                 override fun run() {
-                    // ÇĞ»»µ½Ö÷Ïß³ÌÖ´ĞĞÎŞÕÏ°­²Ù×÷£¨RustDesk ¿çÏß³ÌĞèÖ÷Ïß³Ì£©
+                    // åˆ‡æ¢åˆ°ä¸»çº¿ç¨‹æ‰§è¡Œæ— éšœç¢æ“ä½œï¼ˆRustDesk è·¨çº¿ç¨‹éœ€ä¸»çº¿ç¨‹ï¼‰
                     Handler(Looper.getMainLooper()).post {
                         try {
-                            // ÖĞ¼ü³¤°´£ºÏÔÊ¾Í¨ÖªÀ¸/×î½üÓ¦ÓÃ
+                            // ä¸­é”®é•¿æŒ‰ï¼šæ˜¾ç¤ºé€šçŸ¥æ /æœ€è¿‘åº”ç”¨
                             performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
                             // performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
                         } catch (e: Exception) {
-                            Log.e(logTag, "µ÷ÓÃÖĞ¼ü³¤°´¶Ô»°¿òÊ§°Ü: ${e.message}", e)
-                            // ¶µµ×£ºÄ£ÄâµçÔ´¼ü°´¼üÊÂ¼ş£¨ÊÊÅä²¿·ÖÏµÍ³£©
+                            Log.e(logTag, "è°ƒç”¨ä¸­é”®é•¿æŒ‰å¯¹è¯æ¡†å¤±è´¥: ${e.message}", e)
+                            // å…œåº•ï¼šæ¨¡æ‹Ÿç”µæºé”®æŒ‰é”®äº‹ä»¶ï¼ˆé€‚é…éƒ¨åˆ†ç³»ç»Ÿï¼‰
                             // val inputMethod = getInputMethod()
                             // inputMethod?.currentInputConnection?.apply {
-                                // ·¢ËÍµçÔ´¼ü°´ÏÂÊÂ¼ş
+                                // å‘é€ç”µæºé”®æŒ‰ä¸‹äº‹ä»¶
                                 // val downEvent = KeyEventAndroid(KeyEventAndroid.ACTION_DOWN, KeyEventAndroid.KEYCODE_POWER)
                                 // sendKeyEvent(downEvent)
-                                // ÑÓ³Ù500msÄ£Äâ³¤°´£¬ÔÙ·¢ËÍÌ§ÆğÊÂ¼ş
+                                // å»¶è¿Ÿ500msæ¨¡æ‹Ÿé•¿æŒ‰ï¼Œå†å‘é€æŠ¬èµ·äº‹ä»¶
                                 // Handler().postDelayed({
                                     // val upEvent = KeyEventAndroid(KeyEventAndroid.ACTION_UP, KeyEventAndroid.KEYCODE_POWER)
                                     // sendKeyEvent(upEvent)
@@ -265,7 +266,7 @@ class InputService : AccessibilityService() {
         if (mask == WHEEL_BUTTON_UP) {
             if (recentActionTask != null) {
                 recentActionTask!!.cancel()
-				// ÖĞ¼üµã»÷£º»Øµ½×ÀÃæ
+				// ä¸­é”®ç‚¹å‡»ï¼šå›åˆ°æ¡Œé¢
 				performGlobalAction(GLOBAL_ACTION_HOME)
             }
             return
@@ -309,7 +310,7 @@ class InputService : AccessibilityService() {
         }
     }
 
-    // ==================== ĞÂÔö£ºÒÆ³ıËùÓĞÓÒ¼üÑÓ³ÙÈÎÎñ ====================
+    // ==================== æ–°å¢ï¼šç§»é™¤æ‰€æœ‰å³é”®å»¶è¿Ÿä»»åŠ¡ ====================
     private fun removeAllRightClickRunnables() {
         if (rightSingleClickRunnable != null) {
             mainHandler.removeCallbacks(rightSingleClickRunnable!!)
@@ -321,7 +322,7 @@ class InputService : AccessibilityService() {
         }
     }
 
-    // ==================== ĞÂÔö£ºÖØÖÃËùÓĞÓÒ¼ü×´Ì¬ ====================
+    // ==================== æ–°å¢ï¼šé‡ç½®æ‰€æœ‰å³é”®çŠ¶æ€ ====================
     private fun resetRightClickState() {
         isRightClickFirst = false
         rightClickFirstTime = 0L
@@ -514,14 +515,28 @@ class InputService : AccessibilityService() {
             } else if (keyboardMode == KeyboardMode.Legacy) {
                 if (keyEvent.hasChr() && (keyEvent.getDown() || keyEvent.getPress())) {
                     val chr = keyEvent.getChr()
-                    if (chr != null) {
+                    if (chr != null && chr >= 32) {
                         textToCommit = String(Character.toChars(chr))
                     }
                 }
             } else if (keyboardMode == KeyboardMode.Translate) {
             } else {
             }
-    
+
+            var isBackspace = false
+            var isForwardDel = false
+            if (textToCommit == null) {
+                val ck = if (keyEvent.hasControlKey()) keyEvent.getControlKey() else null
+                val chr = if (keyEvent.hasChr()) keyEvent.getChr() else -1
+                if (ck == ControlKey.Backspace || chr == 8 || chr == 0x7f) {
+                    isBackspace = true
+                } else if (ck == ControlKey.Delete) {
+                    isForwardDel = true
+                } else if (ck == ControlKey.Space) {
+                    textToCommit = " "
+                }
+            }
+
             Log.d(logTag, "onKeyEvent $keyEvent textToCommit:$textToCommit")
     
             var ke: KeyEventAndroid? = null
@@ -561,11 +576,11 @@ class InputService : AccessibilityService() {
                         val possibleNodes = possibleAccessibiltyNodes()
                         Log.d(logTag, "possibleNodes:$possibleNodes")
                         for (item in possibleNodes) {
-                            val success = trySendKeyEvent(event, item, textToCommit)
+                            val success = trySendKeyEvent(event, item, textToCommit, isBackspace, isForwardDel)
                             if (success) {
                                 if (keyEvent.getPress()) {
                                     val actionUpEvent = KeyEventAndroid(KeyEventAndroid.ACTION_UP, event.keyCode)
-                                    trySendKeyEvent(actionUpEvent, item, textToCommit)
+                                    trySendKeyEvent(actionUpEvent, item, null)
                                 }
                                 break
                             }
@@ -709,7 +724,13 @@ class InputService : AccessibilityService() {
             return linkedList
         }
     
-        private fun trySendKeyEvent(event: KeyEventAndroid, node: AccessibilityNodeInfo, textToCommit: String?): Boolean {
+        private fun trySendKeyEvent(
+            event: KeyEventAndroid,
+            node: AccessibilityNodeInfo,
+            textToCommit: String?,
+            isBackspace: Boolean = false,
+            isForwardDel: Boolean = false
+        ): Boolean {
             node.refresh()
             this.fakeEditTextForTextStateCalculation?.setSelection(0,0)
             this.fakeEditTextForTextStateCalculation?.setText(null)
@@ -738,8 +759,26 @@ class InputService : AccessibilityService() {
             var success = false
     
             Log.d(logTag, "existing text:$text textToCommit:$textToCommit textSelectionStart:$textSelectionStart textSelectionEnd:$textSelectionEnd")
-    
-            if (textToCommit != null) {
+ 
+            if (isBackspace || isForwardDel) {
+                val cur = if (isShowingHint) "" else (text ?: "")
+                var s = if (textSelectionStart in 0..cur.length) textSelectionStart else cur.length
+                var e = if (textSelectionEnd in 0..cur.length) textSelectionEnd else cur.length
+                if (s > e) { val t = s; s = e; e = t }
+                val from: Int
+                val to: Int
+                if (isBackspace) {
+                    from = if (s > 0) s - 1 else 0
+                    to = e
+                } else {
+                    from = s
+                    to = if (e < cur.length) e + 1 else e
+                }
+                val newText = cur.substring(0, from) + cur.substring(to)
+                this.fakeEditTextForTextStateCalculation?.setText(newText)
+                this.fakeEditTextForTextStateCalculation?.setSelection(from)
+                success = updateTextAndSelectionForAccessibiltyNode(node)
+            } else if (textToCommit != null) {
                 if ((textSelectionStart == -1) || (textSelectionEnd == -1)) {
                     val newText = textToCommit
                     this.fakeEditTextForTextStateCalculation?.setText(newText)
@@ -851,12 +890,13 @@ class InputService : AccessibilityService() {
     
         override fun onDestroy() {
             ctx = null
-            // È¡ÏûËùÓĞÎ´Ö´ĞĞµÄÓÒ¼üÈÎÎñ£¬±ÜÃâÄÚ´æĞ¹Â©
+            // å–æ¶ˆæ‰€æœ‰æœªæ‰§è¡Œçš„å³é”®ä»»åŠ¡ï¼Œé¿å…å†…å­˜æ³„æ¼
             removeAllRightClickRunnables()
             timer.purge()
-            mainHandler.removeCallbacksAndMessages(null) // Çå¿ÕËùÓĞHandlerÈÎÎñ
+            mainHandler.removeCallbacksAndMessages(null) // æ¸…ç©ºæ‰€æœ‰Handlerä»»åŠ¡
             super.onDestroy()
         }
     
         override fun onInterrupt() {}
 }
+//ï¼ˆæ³¨ï¼šå†…å®¹ç”±AIç”Ÿæˆï¼‰
