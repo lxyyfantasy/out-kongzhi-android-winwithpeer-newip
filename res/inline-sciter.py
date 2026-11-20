@@ -1,4 +1,11 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
+
+import builtins
+_open = builtins.open
+def open(*a, **k):
+    if 'encoding' not in k and not (len(a) > 1 and 'b' in str(a[1])):
+        k['encoding'] = 'utf-8'
+    return _open(*a, **k)
 
 import re
 
