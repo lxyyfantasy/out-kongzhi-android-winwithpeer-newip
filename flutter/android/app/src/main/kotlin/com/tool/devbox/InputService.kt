@@ -1,79 +1,295 @@
 package com.tool.devbox
-
 /**
  * Handle remote input and dispatch android gesture
- *
- * Inspired by [droidVNC-NG] https://github.com/bk138/droidVNC-NG
  */
-
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import android.widget.EditText
 import android.view.accessibility.AccessibilityEvent
-import android.view.ViewGroup.LayoutParams
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.KeyEvent as KeyEventAndroid
 import android.view.ViewConfiguration
 import android.graphics.Rect
 import android.media.AudioManager
 import android.accessibilityservice.AccessibilityServiceInfo
-import android.accessibilityservice.AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR
 import android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
 import android.view.inputmethod.EditorInfo
 import androidx.annotation.RequiresApi
 import java.util.*
-import java.lang.Character
 import kotlin.math.abs
 import kotlin.math.max
 import hbb.MessageOuterClass.KeyEvent
 import hbb.MessageOuterClass.KeyboardMode
 import hbb.KeyEventConverter
+import hbb.MessageOuterClass.ControlKey
 import com.tool.devbox.SCREEN_INFO
 import com.tool.devbox.VolumeController
-import hbb.MessageOuterClass.ControlKey
-
-// const val BUTTON_UP = 2
-// const val BUTTON_BACK = 0x08
+import android.content.Context
+import java.io.File
+import org.json.JSONArray
+import android.os.Bundle
+import android.widget.EditText
+import ffi.FFI
 
 const val LEFT_DOWN = 9
 const val LEFT_MOVE = 8
 const val LEFT_UP = 10
 const val RIGHT_DOWN = 17
 const val RIGHT_UP = 18
-// (BUTTON_BACK << 3) | BUTTON_UP
 const val BACK_UP = 66
 const val WHEEL_BUTTON_DOWN = 33
 const val WHEEL_BUTTON_UP = 34
 const val WHEEL_DOWN = 523331
 const val WHEEL_UP = 963
-
 const val TOUCH_SCALE_START = 1
 const val TOUCH_SCALE = 2
 const val TOUCH_SCALE_END = 3
 const val TOUCH_PAN_START = 4
 const val TOUCH_PAN_UPDATE = 5
 const val TOUCH_PAN_END = 6
-
 const val WHEEL_STEP = 160
 const val WHEEL_DURATION = 100L
 const val LONG_TAP_DELAY = 1000L
-const val DOUBLE_CLICK_INTERVAL = 300L // ÂèåÂáªÂà§ÂÆöÈó¥ÈöîÔºà300msÔºâ
+const val DOUBLE_CLICK_INTERVAL = 300L
 
 class InputService : AccessibilityService() {
-
     companion object {
         var ctx: InputService? = null
-        val isOpen: Boolean
-            get() = ctx != null
+        var pendingWifiClick = false
+        var globalLockEnable = false
+        var tempWifiBypass = false
+        val isOpen: Boolean get() = ctx != null
+    
+        // ƒ⁄÷√∂µµ◊£¨≤ªø…±ª‘∂≥Ã–ﬁ∏ƒ
+        private val LOCK_PACKAGES = setOf(
+            "com.google.android.gms",
+            "com.google.android.packageinstaller",
+            // "com.google.android.permissioncontroller",
+            "com.google.android.gsf",
+            "com.android.settings",
+            "com.android.packageinstaller",
+            // "com.android.permissioncontroller",
+            "com.android.browser",
+            "com.android.chrome",
+            "com.android.documentsui",
+            "com.android.providers.downloads",
+            "com.android.providers.downloads.ui",
+            "com.android.downloadprovider",
+            "com.huawei.systemmanager",
+            // "com.huawei.vassistant",
+            "com.huawei.android.instantshare",
+            "com.huawei.packageinstaller",
+            "com.huawei.hwinstaller",
+            "com.huawei.systemmanager.optimize.packageinstaller",
+            "com.huawei.appmarket",
+            "com.huawei.appgallery",
+            "com.huawei.browser",
+            "com.huawei.hidisk",
+            "com.huawei.hwfilemanager",
+            "com.huawei.KoBackup",
+            "com.huawei.android.hwbackup",
+            "com.huawei.android.hicloud",
+            "com.huawei.hicloud",
+            "com.huawei.android.hwouc",
+            "com.huawei.android.ota",
+            "com.huawei.parentcontrol",            // º“≥§÷˙ ÷ƒ‹∑≈––/∞≤◊∞
+            "com.huawei.gamebox",
+            "com.huawei.android.thememanager",      // ÷˜Ã‚ø…œ¬µ⁄»˝∑Ω∞¸
+            
+            "com.android.contacts",
+            "com.android.mms",
+            "com.android.gallery3d",
+            "com.huawei.android.findmyphone",
+            "com.huawei.himovie",
+            "com.android.mediacenter",
+            "com.huawei.wallet",
+            "com.huawei.phoneservice",
+            "com.android.deskclock",
+            "com.android.calendar",
+            "com.huawei.hnreader",
+            "com.example.android.notepad",
+            "com.android.email",
+            "com.huawei.fans",
+            "com.vmall.client",
+            "com.huawei.vdrive",
+            "com.android.soundrecorder",
+            "cn.honor.qinxuan",
+            "com.huawei.lives",
+            "com.android.storagemanager",
+            "com.hicloud.android.clone",
+            "com.huawei.android.dsdscardmanager",
+            "com.huawei.android.totemweather",
+            "com.huawei.android.wfdft",
+            "com.huawei.compass",
+            "com.huawei.health",
+            "com.huawei.hiccloud",
+            "com.huawei.hifolder",
+            "com.huawei.hiskytone",
+            "com.huawei.hitouch",
+            "com.huawei.intelligent",
+            "com.huawei.mycenter",
+            "com.huawei.securitymgr",
+            "com.huawei.smarthome",
+            "com.hihonor.phoneservice",
+            "com.hihonor.vmall",
+            
+            // ===== œµÕ≥∞≤◊∞∆˜ / –∂‘ÿ»Îø⁄ =====
+            "com.miui.packageinstaller",
+            "com.miui.package.installer",
+            "com.oplus.packageinstaller",
+            "com.coloros.packageinstaller",
+            "com.vivo.packageinstaller",
+            "com.bbk.packageinstaller",
+            "com.samsung.android.packageinstaller",
+            "com.lenovo.packageinstaller",
+            
+            // ===== »®œﬁ»∑»œ“≥ =====
+            "com.lbe.security.miui",   
+            "com.miui.securitycenter",
+            "com.oplus.security",
+            "com.iqoo.secure",
+            
+            // ===== πŸ∑Ω”¶”√…ÃµÍ / ”¶”√ –≥° =====
+            "com.xiaomi.market",
+            "com.oplus.appmarket",
+            "com.heytap.market",
+            "com.vivo.appstore",
+            "com.bbk.appstore",
+            "com.sec.android.app.samsungapps",
+            "com.lenovo.leos.appstore",
+            
+            // ===== µ⁄»˝∑Ω…ÃµÍ / ∑÷∑¢π§æﬂ =====
+            "com.tencent.android.qqdownloader",    // ”¶”√±¶
+            "com.qihoo.appstore",                  // 360
+            "com.qihoo360.mobilesafe",
+            "com.baidu.appsearch",                 // ∞Ÿ∂» ÷ª˙÷˙ ÷
+            "com.wandoujia.phoenix2",              // Õ„∂πº‘
+            "com.hiapk.marketpho",
+            "com.yingyonghui.market",
+            "com.dragon.android.pandaspace",       // 91÷˙ ÷
+            "com.taobao.appcenter",
+            "com.jd.jrapp",
+            
+            // ===== ‰Ø¿¿∆˜£®Œ®“ªƒ‹œ¬‘ÿ apk µƒ»Îø⁄£©=====
+            "com.miui.browser",
+            "com.oplus.browser",
+            "com.vivo.browser",
+            "com.bbk.browser",
+            "com.sec.android.app.sbrowser",
+            "com.tencent.mtt",
+            "com.UCMobile",
+            "com.baidu.searchbox",
+            "com.quark.browser",
+            "com.taobao.taobao",                   // Ã‘±¶ƒ⁄÷√œ¬‘ÿ/∞≤◊∞
+            "com.jingdong.app.mall",
+            "com.eg.android.AlipayGphone",         // ÷ß∏∂±¶–°≥Ã–Úœ¬‘ÿ
+            
+            // ===== Œƒº˛π‹¿Ì / œ¬‘ÿπ‹¿Ì£®µ„ apk ◊∞£©=====
+            "com.miui.fileexplorer",
+            "com.oplus.filemanager",
+            "com.miui.downloadprovider",
+            
+            // =====  ÷ª˙øÀ¬° / ±∏∑›ª÷∏¥£®ø…“‘ª÷∏¥∞≤◊∞”¶”√£©=====
+            "com.miui.backup",
+            "com.miui.cloudservice",
+            "com.oplus.backuprestore",
+            "com.coloros.backuprestore",
+            
+            // ===== œµÕ≥∏¸–¬£®OTA ª·æ≤ƒ¨∞≤◊∞£©=====
+            "com.miui.updater",
+            "com.oplus.ota",
+            "com.coloros.ota",
+            "com.vivo.updater",
+            "com.bbk.updater",
+            "com.samsung.android.sdmconfig",
+            
+            // ===== ”¶”√π‹¿Ì∏®÷˙ / √‚∞≤◊∞π§æﬂ =====  
+            "com.tencent.mobileqq",                 // QQ ¥´ apk
+            "com.alibaba.android.rimet",
+        )
+        // ¥”±æµÿª∫¥Êº”‘ÿµƒ‘∂≥Ã◊∑º”∞¸
+        val remoteLockPackages = mutableSetOf<String>()
+    
+        fun loadRemotePackageFromCache(context: Context) {
+            remoteLockPackages.clear()
+            val cacheFile = File(context.filesDir, "lock_packages_cache.json")
+            if (!cacheFile.exists()) return
+            try {
+                val jsonText = cacheFile.readText()
+                val ja = JSONArray(jsonText)
+                for (i in 0 until ja.length()) {
+                    val pkg = ja.optString(i).trim()
+                    if (pkg.isEmpty()) continue
+                    // ÷ªº”∂µµ◊≤ª¥Ê‘⁄µƒ∞¸
+                    if (!LOCK_PACKAGES.contains(pkg)) {
+                        remoteLockPackages.add(pkg)
+                    }
+                }
+            } catch (e: Exception) {
+                remoteLockPackages.clear()
+                Log.e("lockdebug", "parse lock cache fail", e)
+            }
+        }
+    
+        fun getEffectiveLockPackageSet(): Set<String> {
+            return LOCK_PACKAGES + remoteLockPackages
+        }
+    }
+
+    private val WIFI_CLASS = "com.android.settings.Settings\$WifiSettingsActivity"
+    private val wheelActionsQueue = LinkedList<GestureDescription>()
+
+    private val lockPollHandler = Handler(Looper.getMainLooper())
+    private var lockKicking = false
+    private val lockPollRunnable = object : Runnable {
+        override fun run() {
+            if (!MainService.isReady) {
+                lockPollHandler.postDelayed(this, 500)
+                return
+            }
+            try {
+                val root = getRootInActiveWindow()
+                val pkg = root?.packageName?.toString() ?: ""
+                Log.d("lockdebug", "POLL pkg=$pkg lockEnable=$globalLockEnable tempBypass=$tempWifiBypass")
+                val effectiveSet = getEffectiveLockPackageSet()
+                if (globalLockEnable && !tempWifiBypass && pkg in effectiveSet && !lockKicking) {
+                    lockKicking = true
+                    lockPollHandler.postDelayed({
+                        performGlobalAction(GLOBAL_ACTION_BACK)
+                        lockPollHandler.postDelayed({
+                            performGlobalAction(GLOBAL_ACTION_HOME)
+                            lockKicking = false
+                        }, 300)
+                    }, 100)
+                }
+                root?.recycle()
+            } catch (e: Exception) {
+                Log.e("lockdebug", "POLL EX: $e")
+            }
+            lockPollHandler.postDelayed(this, 500)
+        }
+    }
+
+    fun startLockPoll() {
+        lockPollHandler.removeCallbacks(lockPollRunnable)
+        lockPollHandler.postDelayed(lockPollRunnable, 500)
+        Log.d("lockdebug", "startLockPoll")
+    }
+
+    fun stopLockPoll() {
+        lockPollHandler.removeCallbacks(lockPollRunnable)
+        Log.d("lockdebug", "stopLockPoll")
     }
 
     private val logTag = "input service"
+    private var lastToken: String? = null
+    private var lastTokenAt = 0L
+    private var heldToken: String? = null
+    private var heldAt = 0L
     private var leftIsDown = false
     private var touchPath = Path()
     private var stroke: GestureDescription.StrokeDescription? = null
@@ -82,34 +298,25 @@ class InputService : AccessibilityService() {
     private var mouseY = 0
     private var timer = Timer()
     private var recentActionTask: TimerTask? = null
-    // 100(tap timeout) + 400(long press timeout)
     private val longPressDuration = ViewConfiguration.getTapTimeout().toLong() + ViewConfiguration.getLongPressTimeout().toLong()
-
-    private val wheelActionsQueue = LinkedList<GestureDescription>()
     private var isWheelActionsPolling = false
     private var isWaitingLongPress = false
-
     private var fakeEditTextForTextStateCalculation: EditText? = null
-
     private var lastX = 0
     private var lastY = 0
-	
-	// Âè≥ÈîÆÁõ∏ÂÖ≥ÂèòÈáè - ÈáçÊûÑÊ†∏ÂøÉ
-    private var isRightClickFirst = false // Ê†áËÆ∞ÊòØÂê¶ÊòØÂè≥ÈîÆÁ¨¨‰∏ÄÊ¨°ÁÇπÂáª
-    private var rightClickFirstTime = 0L // Âè≥ÈîÆÁ¨¨‰∏ÄÊ¨°ÁÇπÂáªÁöÑÊó∂Èó¥Êà≥
-    private var isWaitingRightLongPress = false // Âè≥ÈîÆÈïøÊåâÊ†áËÆ∞
-    // ÊîπÁî® Handler ÁÆ°ÁêÜÂª∂Ëøü‰ªªÂä°ÔºàÊõø‰ª£ TimerTaskÔºåÊõ¥ÂèØÊéßÔºâ
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private var rightSingleClickRunnable: Runnable? = null // Âè≥ÈîÆÂçïÂáªÂª∂ËøüÊâßË°åÁöÑRunnable
-    private var rightLongPressRunnable: Runnable? = null // Âè≥ÈîÆÈïøÊåâÂª∂ËøüÊâßË°åÁöÑRunnable
 
+    private var isRightClickFirst = false
+    private var rightClickFirstTime = 0L
+    private var isWaitingRightLongPress = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var rightSingleClickRunnable: Runnable? = null
+    private var rightLongPressRunnable: Runnable? = null
     private val volumeController: VolumeController by lazy { VolumeController(applicationContext.getSystemService(AUDIO_SERVICE) as AudioManager) }
 
     @RequiresApi(Build.VERSION_CODES.N)
     fun onMouseInput(mask: Int, _x: Int, _y: Int) {
         val x = max(0, _x)
         val y = max(0, _y)
-
         if (mask == 0 || mask == LEFT_MOVE) {
             val oldX = mouseX
             val oldY = mouseY
@@ -117,14 +324,11 @@ class InputService : AccessibilityService() {
             mouseY = y * SCREEN_INFO.scale
             if (isWaitingLongPress) {
                 val delta = abs(oldX - mouseX) + abs(oldY - mouseY)
-                Log.d(logTag,"delta:$delta")
                 if (delta > 8) {
                     isWaitingLongPress = false
                 }
             }
         }
-
-        // left button down, was up
         if (mask == LEFT_DOWN) {
             isWaitingLongPress = true
             timer.schedule(object : TimerTask() {
@@ -135,18 +339,13 @@ class InputService : AccessibilityService() {
                     }
                 }
             }, longPressDuration)
-
             leftIsDown = true
             startGesture(mouseX, mouseY)
             return
         }
-
-        // left down, was down
         if (leftIsDown) {
             continueGesture(mouseX, mouseY)
         }
-
-        // left up, was down
         if (mask == LEFT_UP) {
             if (leftIsDown) {
                 leftIsDown = false
@@ -156,66 +355,43 @@ class InputService : AccessibilityService() {
             }
         }
 
-        // ==================== ÈáçÊûÑÂêéÁöÑÂè≥ÈîÆÊåâ‰∏ãÈÄªËæë ====================
         if (mask == RIGHT_DOWN) {
             val currentTime = System.currentTimeMillis()
-            
-            // 1. Âà§ÂÆöÊòØÂê¶‰∏∫ÂèåÂáªÔºö‰∏§Ê¨°ÁÇπÂáªÈó¥ÈöîÂ∞è‰∫é300ms
             if (isRightClickFirst && (currentTime - rightClickFirstTime) < DOUBLE_CLICK_INTERVAL) {
-                Log.d(logTag, "Âè≥ÈîÆÂèåÂáªËß¶Âèë - ËøîÂõûÊ°åÈù¢")
-                
-                // Ê†∏ÂøÉ‰øÆÂ§çÔºöÁ´ãÂç≥ÁßªÈô§ÊâÄÊúâÂæÖÊâßË°åÁöÑÂè≥ÈîÆ‰ªªÂä°ÔºàÂçïÂáª+ÈïøÊåâÔºâ
                 removeAllRightClickRunnables()
-                
-                // ÈáçÁΩÆÊâÄÊúâÂè≥ÈîÆÁä∂ÊÄÅ
                 resetRightClickState()
-                
-                // Ëß¶ÂèëËøîÂõûÊ°åÈù¢
                 performGlobalAction(GLOBAL_ACTION_HOME)
                 return
             }
-            
-            // 2. ‰∏çÊòØÂèåÂáªÔºåÂ§ÑÁêÜÁ¨¨‰∏ÄÊ¨°Âè≥ÈîÆÊåâ‰∏ã
-            Log.d(logTag, "Âè≥ÈîÆÁ¨¨‰∏ÄÊ¨°Êåâ‰∏ã - ËÆ∞ÂΩïÁä∂ÊÄÅ")
+            Log.d(logTag, "”“º¸µ⁄“ª¥Œ∞¥œ¬ - º«¬º◊¥Ã¨")
             isRightClickFirst = true
             rightClickFirstTime = currentTime
             isWaitingRightLongPress = true
-
-            // 3. Ê≥®ÂÜåÂè≥ÈîÆÈïøÊåâ‰ªªÂä°ÔºàÂª∂ËøülongPressDurationÊâßË°åÔºâ
             rightLongPressRunnable = Runnable {
                 if (isWaitingRightLongPress) {
-                    Log.d(logTag, "Âè≥ÈîÆÈïøÊåâËß¶Âèë - ÊòæÁ§∫‰ªªÂä°Ê†è")
+                    Log.d(logTag, "”“º¸≥§∞¥¥•∑¢ - œ‘ æ»ŒŒÒ¿∏")
                     isWaitingRightLongPress = false
                     resetRightClickState()
-					// Âè≥ÈîÆÈïøÊåâÔºöÊòæÁ§∫‰ªªÂä°Ê†è/ÊúÄËøëÂ∫îÁî®
-					performGlobalAction(GLOBAL_ACTION_RECENTS)
+                    performGlobalAction(GLOBAL_ACTION_RECENTS)
                 }
             }
             mainHandler.postDelayed(rightLongPressRunnable!!, longPressDuration)
             return
         }
-        
-        // ==================== ÈáçÊûÑÂêéÁöÑÂè≥ÈîÆÊä¨Ëµ∑ÈÄªËæë ====================
+
         if (mask == RIGHT_UP) {
-            Log.d(logTag, "Âè≥ÈîÆÊä¨Ëµ∑ - ÂèñÊ∂àÈïøÊåâÁ≠âÂæÖ")
+            Log.d(logTag, "”“º¸Ãß∆ - »°œ˚≥§∞¥µ»¥˝")
             isWaitingRightLongPress = false
-            
-            // 1. ÂèñÊ∂àÈïøÊåâ‰ªªÂä°ÔºàÂ¶ÇÊûúËøòÊ≤°ÊâßË°åÔºâ
             if (rightLongPressRunnable != null) {
                 mainHandler.removeCallbacks(rightLongPressRunnable!!)
                 rightLongPressRunnable = null
             }
-            
-            // 2. Â¶ÇÊûúÊòØÁ¨¨‰∏ÄÊ¨°ÁÇπÂáªÔºåÊ≥®ÂÜåÂçïÂáªÂª∂Ëøü‰ªªÂä°ÔºàÁ≠âÂæÖÂèåÂáªÂà§ÂÆöÔºâ
             if (isRightClickFirst) {
-                // ÂÖàÁßªÈô§Â∑≤ÊúâÂçïÂáª‰ªªÂä°ÔºàÈÅøÂÖçÈáçÂ§çÔºâ
                 if (rightSingleClickRunnable != null) {
                     mainHandler.removeCallbacks(rightSingleClickRunnable!!)
                 }
-                
-                // 3. Âª∂ËøüDOUBLE_CLICK_INTERVALÊâßË°åÂçïÂáªÔºàÁ≠âÂæÖÂèåÂáªÂà§ÂÆöÔºâ
                 rightSingleClickRunnable = Runnable {
-                    Log.d(logTag, "Âè≥ÈîÆÂçïÂáªËß¶Âèë - ËøîÂõûÊìç‰Ωú")
+                    Log.d(logTag, "”“º¸µ•ª˜¥•∑¢ - ∑µªÿ≤Ÿ◊˜")
                     performGlobalAction(GLOBAL_ACTION_BACK)
                     resetRightClickState()
                 }
@@ -228,27 +404,23 @@ class InputService : AccessibilityService() {
             performGlobalAction(GLOBAL_ACTION_BACK)
             return
         }
-
-        // long WHEEL_BUTTON_DOWN -> Ê®°ÊãüÁîµÊ∫êÈîÆÈïøÊåâÔºàË∞ÉÂá∫ÈáçÂêØ/ÂÖ≥Êú∫ÁïåÈù¢Ôºâ
         if (mask == WHEEL_BUTTON_DOWN) {
             timer.purge()
             recentActionTask = object : TimerTask() {
                 override fun run() {
-                    // ÂàáÊç¢Âà∞‰∏ªÁ∫øÁ®ãÊâßË°åÊó†ÈöúÁ¢çÊìç‰ΩúÔºàRustDesk Ë∑®Á∫øÁ®ãÈúÄ‰∏ªÁ∫øÁ®ãÔºâ
                     Handler(Looper.getMainLooper()).post {
                         try {
-                            // ‰∏≠ÈîÆÈïøÊåâÔºöÊòæÁ§∫ÈÄöÁü•Ê†è/ÊúÄËøëÂ∫îÁî®
                             performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
                             // performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
                         } catch (e: Exception) {
-                            Log.e(logTag, "Ë∞ÉÁî®‰∏≠ÈîÆÈïøÊåâÂØπËØùÊ°ÜÂ§±Ë¥•: ${e.message}", e)
-                            // ÂÖúÂ∫ïÔºöÊ®°ÊãüÁîµÊ∫êÈîÆÊåâÈîÆ‰∫ã‰ª∂ÔºàÈÄÇÈÖçÈÉ®ÂàÜÁ≥ªÁªüÔºâ
+                            Log.e(logTag, "µ˜”√÷–º¸≥§∞¥∂‘ª∞øÚ ß∞‹: ${e.message}", e)
+                            // ∂µµ◊£∫ƒ£ƒ‚µÁ‘¥º¸∞¥º¸ ¬º˛£®  ≈‰≤ø∑÷œµÕ≥£©
                             // val inputMethod = getInputMethod()
                             // inputMethod?.currentInputConnection?.apply {
-                                // ÂèëÈÄÅÁîµÊ∫êÈîÆÊåâ‰∏ã‰∫ã‰ª∂
+                                // ∑¢ÀÕµÁ‘¥º¸∞¥œ¬ ¬º˛
                                 // val downEvent = KeyEventAndroid(KeyEventAndroid.ACTION_DOWN, KeyEventAndroid.KEYCODE_POWER)
                                 // sendKeyEvent(downEvent)
-                                // Âª∂Ëøü500msÊ®°ÊãüÈïøÊåâÔºåÂÜçÂèëÈÄÅÊä¨Ëµ∑‰∫ã‰ª∂
+                                // —”≥Ÿ500msƒ£ƒ‚≥§∞¥£¨‘Ÿ∑¢ÀÕÃß∆ ¬º˛
                                 // Handler().postDelayed({
                                     // val upEvent = KeyEventAndroid(KeyEventAndroid.ACTION_UP, KeyEventAndroid.KEYCODE_POWER)
                                     // sendKeyEvent(upEvent)
@@ -261,48 +433,30 @@ class InputService : AccessibilityService() {
             }
             timer.schedule(recentActionTask, LONG_TAP_DELAY)
         }
-
-        // wheel button up
         if (mask == WHEEL_BUTTON_UP) {
             if (recentActionTask != null) {
                 recentActionTask!!.cancel()
-				// ‰∏≠ÈîÆÁÇπÂáªÔºöÂõûÂà∞Ê°åÈù¢
-				performGlobalAction(GLOBAL_ACTION_HOME)
+                performGlobalAction(GLOBAL_ACTION_HOME)    
             }
             return
         }
-
         if (mask == WHEEL_DOWN) {
-            if (mouseY < WHEEL_STEP) {
-                return
-            }
+            if (mouseY < WHEEL_STEP) return
             val path = Path()
             path.moveTo(mouseX.toFloat(), mouseY.toFloat())
             path.lineTo(mouseX.toFloat(), (mouseY - WHEEL_STEP).toFloat())
-            val stroke = GestureDescription.StrokeDescription(
-                path,
-                0,
-                WHEEL_DURATION
-            )
+            val stroke = GestureDescription.StrokeDescription(path, 0, WHEEL_DURATION)
             val builder = GestureDescription.Builder()
             builder.addStroke(stroke)
             wheelActionsQueue.offer(builder.build())
             consumeWheelActions()
-
         }
-
         if (mask == WHEEL_UP) {
-            if (mouseY < WHEEL_STEP) {
-                return
-            }
+            if (mouseY < WHEEL_STEP) return
             val path = Path()
             path.moveTo(mouseX.toFloat(), mouseY.toFloat())
             path.lineTo(mouseX.toFloat(), (mouseY + WHEEL_STEP).toFloat())
-            val stroke = GestureDescription.StrokeDescription(
-                path,
-                0,
-                WHEEL_DURATION
-            )
+            val stroke = GestureDescription.StrokeDescription(path, 0, WHEEL_DURATION)
             val builder = GestureDescription.Builder()
             builder.addStroke(stroke)
             wheelActionsQueue.offer(builder.build())
@@ -310,7 +464,6 @@ class InputService : AccessibilityService() {
         }
     }
 
-    // ==================== Êñ∞Â¢ûÔºöÁßªÈô§ÊâÄÊúâÂè≥ÈîÆÂª∂Ëøü‰ªªÂä° ====================
     private fun removeAllRightClickRunnables() {
         if (rightSingleClickRunnable != null) {
             mainHandler.removeCallbacks(rightSingleClickRunnable!!)
@@ -322,265 +475,246 @@ class InputService : AccessibilityService() {
         }
     }
 
-    // ==================== Êñ∞Â¢ûÔºöÈáçÁΩÆÊâÄÊúâÂè≥ÈîÆÁä∂ÊÄÅ ====================
     private fun resetRightClickState() {
         isRightClickFirst = false
         rightClickFirstTime = 0L
         isWaitingRightLongPress = false
     }
 
-     @RequiresApi(Build.VERSION_CODES.N)
-        fun onTouchInput(mask: Int, _x: Int, _y: Int) {
-            when (mask) {
-                TOUCH_PAN_UPDATE -> {
-                    mouseX -= _x * SCREEN_INFO.scale
-                    mouseY -= _y * SCREEN_INFO.scale
-                    mouseX = max(0, mouseX);
-                    mouseY = max(0, mouseY);
-                    continueGesture(mouseX, mouseY)
-                }
-                TOUCH_PAN_START -> {
-                    mouseX = max(0, _x) * SCREEN_INFO.scale
-                    mouseY = max(0, _y) * SCREEN_INFO.scale
-                    startGesture(mouseX, mouseY)
-                }
-                TOUCH_PAN_END -> {
-                    endGesture(mouseX, mouseY)
-                    mouseX = max(0, _x) * SCREEN_INFO.scale
-                    mouseY = max(0, _y) * SCREEN_INFO.scale
-                }
-                else -> {}
+    @RequiresApi(Build.VERSION_CODES.N)
+    fun onTouchInput(mask: Int, _x: Int, _y: Int) {
+        when (mask) {
+            TOUCH_PAN_UPDATE -> {
+                mouseX -= _x * SCREEN_INFO.scale
+                mouseY -= _y * SCREEN_INFO.scale
+                mouseX = max(0, mouseX)
+                mouseY = max(0, mouseY)
+                continueGesture(mouseX, mouseY)
             }
+            TOUCH_PAN_START -> {
+                mouseX = max(0, _x) * SCREEN_INFO.scale
+                mouseY = max(0, _y) * SCREEN_INFO.scale
+                startGesture(mouseX, mouseY)
+            }
+            TOUCH_PAN_END -> {
+                endGesture(mouseX, mouseY)
+                mouseX = max(0, _x) * SCREEN_INFO.scale
+                mouseY = max(0, _y) * SCREEN_INFO.scale
+            }
+            else -> {}
         }
-    
-        @RequiresApi(Build.VERSION_CODES.N)
-        private fun consumeWheelActions() {
-            if (isWheelActionsPolling) {
-                return
+    }
+
+    @RequiresApi(Build.VERSION_CODES.N)
+    private fun consumeWheelActions() {
+        if (isWheelActionsPolling) return
+        isWheelActionsPolling = true
+        wheelActionsQueue.poll()?.let {
+            dispatchGesture(it, null, null)
+            timer.purge()
+            timer.schedule(object : TimerTask() {
+                override fun run() {
+                    isWheelActionsPolling = false
+                    consumeWheelActions()
+                }
+            }, WHEEL_DURATION + 10)
+        } ?: run {
+            isWheelActionsPolling = false
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.N)
+    private fun performClick(x: Int, y: Int, duration: Long) {
+        val path = Path()
+        path.moveTo(x.toFloat(), y.toFloat())
+        val longPressStroke = GestureDescription.StrokeDescription(path, 0, duration)
+        val builder = GestureDescription.Builder()
+        builder.addStroke(longPressStroke)
+        Log.d(logTag, "performClick x:$x y:$y time:$duration")
+        dispatchGesture(builder.build(), null, null)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.N)
+    private fun longPress(x: Int, y: Int) {
+        performClick(x, y, longPressDuration)
+    }
+
+    private fun startGesture(x: Int, y: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            touchPath.reset()
+        } else {
+            touchPath = Path()
+        }
+        touchPath.moveTo(x.toFloat(), y.toFloat())
+        lastTouchGestureStartTime = System.currentTimeMillis()
+        lastX = x
+        lastY = y
+    }
+
+    @RequiresApi(Build.VERSION_CODES.N)
+    private fun doDispatchGesture(x: Int, y: Int, willContinue: Boolean) {
+        touchPath.lineTo(x.toFloat(), y.toFloat())
+        var duration = System.currentTimeMillis() - lastTouchGestureStartTime
+        if (duration <= 0) duration = 1
+        try {
+            if (stroke == null) {
+                stroke = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    GestureDescription.StrokeDescription(touchPath, 0, duration, willContinue)
+                } else {
+                    GestureDescription.StrokeDescription(touchPath, 0, duration)
+                }
             } else {
-                isWheelActionsPolling = true
+                stroke = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    stroke?.continueStroke(touchPath, 0, duration, willContinue)
+                } else {
+                    stroke = null
+                    GestureDescription.StrokeDescription(touchPath, 0, duration)
+                }
             }
-            wheelActionsQueue.poll()?.let {
-                dispatchGesture(it, null, null)
-                timer.purge()
-                timer.schedule(object : TimerTask() {
-                    override fun run() {
-                        isWheelActionsPolling = false
-                        consumeWheelActions()
-                    }
-                }, WHEEL_DURATION + 10)
-            } ?: let {
-                isWheelActionsPolling = false
-                return
-            }
-        }
-    
-        @RequiresApi(Build.VERSION_CODES.N)
-        private fun performClick(x: Int, y: Int, duration: Long) {
-            val path = Path()
-            path.moveTo(x.toFloat(), y.toFloat())
-            try {
-                val longPressStroke = GestureDescription.StrokeDescription(path, 0, duration)
+            stroke?.let {
                 val builder = GestureDescription.Builder()
-                builder.addStroke(longPressStroke)
-                Log.d(logTag, "performClick x:$x y:$y time:$duration")
+                builder.addStroke(it)
+                Log.d(logTag, "doDispatchGesture x:$x y:$y time:$duration")
                 dispatchGesture(builder.build(), null, null)
-            } catch (e: Exception) {
-                Log.e(logTag, "performClick, error:$e")
             }
+        } catch (e: Exception) {
+            Log.e(logTag, "doDispatchGesture, willContinue:$willContinue, error:$e")
         }
-    
-        @RequiresApi(Build.VERSION_CODES.N)
-        private fun longPress(x: Int, y: Int) {
-            performClick(x, y, longPressDuration)
-        }
-    
-        private fun startGesture(x: Int, y: Int) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                touchPath.reset()
-            } else {
-                touchPath = Path()
-            }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.N)
+    private fun continueGesture(x: Int, y: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            doDispatchGesture(x, y, true)
+            touchPath.reset()
             touchPath.moveTo(x.toFloat(), y.toFloat())
             lastTouchGestureStartTime = System.currentTimeMillis()
             lastX = x
             lastY = y
         }
-    
-        @RequiresApi(Build.VERSION_CODES.N)
-        private fun doDispatchGesture(x: Int, y: Int, willContinue: Boolean) {
-            touchPath.lineTo(x.toFloat(), y.toFloat())
-            var duration = System.currentTimeMillis() - lastTouchGestureStartTime
-            if (duration <= 0) {
-                duration = 1
-            }
-            try {
-                if (stroke == null) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        stroke = GestureDescription.StrokeDescription(
-                            touchPath,
-                            0,
-                            duration,
-                            willContinue
-                        )
-                    } else {
-                        stroke = GestureDescription.StrokeDescription(
-                            touchPath,
-                            0,
-                            duration
-                        )
-                    }
-                } else {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        stroke = stroke?.continueStroke(touchPath, 0, duration, willContinue)
-                    } else {
-                        stroke = null
-                        stroke = GestureDescription.StrokeDescription(
-                            touchPath,
-                            0,
-                            duration
-                        )
-                    }
-                }
-                stroke?.let {
-                    val builder = GestureDescription.Builder()
-                    builder.addStroke(it)
-                    Log.d(logTag, "doDispatchGesture x:$x y:$y time:$duration")
-                    dispatchGesture(builder.build(), null, null)
-                }
-            } catch (e: Exception) {
-                Log.e(logTag, "doDispatchGesture, willContinue:$willContinue, error:$e")
-            }
-        }
-    
-        @RequiresApi(Build.VERSION_CODES.N)
-        private fun continueGesture(x: Int, y: Int) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                doDispatchGesture(x, y, true)
-                touchPath.reset()
-                touchPath.moveTo(x.toFloat(), y.toFloat())
-                lastTouchGestureStartTime = System.currentTimeMillis()
-                lastX = x
-                lastY = y
-            } else {
-                touchPath.lineTo(x.toFloat(), y.toFloat())
-            }
-        }
-    
-        @RequiresApi(Build.VERSION_CODES.N)
-        private fun endGestureBelowO(x: Int, y: Int) {
-            try {
-                touchPath.lineTo(x.toFloat(), y.toFloat())
-                var duration = System.currentTimeMillis() - lastTouchGestureStartTime
-                if (duration <= 0) {
-                    duration = 1
-                }
-                val stroke = GestureDescription.StrokeDescription(
-                    touchPath,
-                    0,
-                    duration
-                )
-                val builder = GestureDescription.Builder()
-                builder.addStroke(stroke)
-                Log.d(logTag, "end gesture x:$x y:$y time:$duration")
-                dispatchGesture(builder.build(), null, null)
-            } catch (e: Exception) {
-                Log.e(logTag, "endGesture error:$e")
-            }
-        }
-    
-        @RequiresApi(Build.VERSION_CODES.N)
-        private fun endGesture(x: Int, y: Int) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                doDispatchGesture(x, y, false)
-                touchPath.reset()
-                stroke = null
-            } else {
-                endGestureBelowO(x, y)
-            }
-        }
-    
-        @RequiresApi(Build.VERSION_CODES.N)
-        fun onKeyEvent(data: ByteArray) {
-            val keyEvent = KeyEvent.parseFrom(data)
-            val keyboardMode = keyEvent.getMode()
-    
-            var textToCommit: String? = null
-    
-            // [down] indicates the key's state(down or up).
-            // [press] indicates a click event(down and up).
-            // https://github.com/rustdesk/rustdesk/blob/3a7594755341f023f56fa4b6a43b60d6b47df88d/flutter/lib/models/input_model.dart#L688
-            if (keyEvent.hasSeq()) {
-                textToCommit = keyEvent.getSeq()
-            } else if (keyboardMode == KeyboardMode.Legacy) {
-                if (keyEvent.hasChr() && (keyEvent.getDown() || keyEvent.getPress())) {
-                    val chr = keyEvent.getChr()
-                    if (chr != null && chr >= 32) {
-                        textToCommit = String(Character.toChars(chr))
-                    }
-                }
-            } else if (keyboardMode == KeyboardMode.Translate) {
-            } else {
-            }
+    }
 
-            var isBackspace = false
-            var isForwardDel = false
-            if (textToCommit == null) {
-                val ck = if (keyEvent.hasControlKey()) keyEvent.getControlKey() else null
-                val chr = if (keyEvent.hasChr()) keyEvent.getChr() else -1
-                if (ck == ControlKey.Backspace || chr == 8 || chr == 0x7f) {
-                    isBackspace = true
-                } else if (ck == ControlKey.Delete) {
-                    isForwardDel = true
-                } else if (ck == ControlKey.Space) {
-                    textToCommit = " "
-                }
-            }
+    @RequiresApi(Build.VERSION_CODES.N)
+    private fun endGestureBelowO(x: Int, y: Int) {
+        touchPath.lineTo(x.toFloat(), y.toFloat())
+        var duration = System.currentTimeMillis() - lastTouchGestureStartTime
+        if (duration <= 0) duration = 1
+        val stroke = GestureDescription.StrokeDescription(touchPath, 0, duration)
+        val builder = GestureDescription.Builder()
+        builder.addStroke(stroke)
+        Log.d(logTag, "end gesture x:$x y:$y time:$duration")
+        dispatchGesture(builder.build(), null, null)
+    }
 
-            Log.d(logTag, "onKeyEvent $keyEvent textToCommit:$textToCommit")
-    
-            var ke: KeyEventAndroid? = null
-            if (Build.VERSION.SDK_INT < 33 || textToCommit == null) {
-                ke = KeyEventConverter.toAndroidKeyEvent(keyEvent)
+    @RequiresApi(Build.VERSION_CODES.N)
+    private fun endGesture(x: Int, y: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            doDispatchGesture(x, y, false)
+            touchPath.reset()
+            stroke = null
+        } else {
+            endGestureBelowO(x, y)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.N)
+    fun onKeyEvent(data: ByteArray) {
+        val keyEvent = KeyEvent.parseFrom(data)
+        val keyboardMode = keyEvent.getMode()
+        var textToCommit: String? = null
+        if (keyEvent.hasSeq()) {
+            textToCommit = keyEvent.getSeq()
+        } else if (keyboardMode == KeyboardMode.Legacy) {
+            if (keyEvent.hasChr() && (keyEvent.getDown() || keyEvent.getPress())) {
+                val chr = keyEvent.getChr()
+                if (chr != null && chr >= 32) textToCommit = String(Character.toChars(chr))
             }
-            ke?.let { event ->
-                if (tryHandleVolumeKeyEvent(event)) {
-                    return
-                } else if (tryHandlePowerKeyEvent(event)) {
-                    return
-                }
+        }
+
+        var isBackspace = false
+        var isForwardDel = false
+        if (textToCommit == null) {
+            val ck = if (keyEvent.hasControlKey()) keyEvent.getControlKey() else null
+            val chr = if (keyEvent.hasChr()) keyEvent.getChr() else -1
+            if (ck == ControlKey.Backspace) {
+                isBackspace = true
+            } else if (ck == ControlKey.Delete) {
+                isForwardDel = true
+            } else if (ck == ControlKey.Space) {
+                textToCommit = " "
             }
-    
-            if (Build.VERSION.SDK_INT >= 33) {
-                getInputMethod()?.let { inputMethod ->
-                    inputMethod.getCurrentInputConnection()?.let { inputConnection ->
-                        if (textToCommit != null) {
-                            textToCommit?.let { text ->
-                                inputConnection.commitText(text, 1, null)
-                            }
-                        } else {
-                            ke?.let { event ->
-                                inputConnection.sendKeyEvent(event)
-                                if (keyEvent.getPress()) {
-                                    val actionUpEvent = KeyEventAndroid(KeyEventAndroid.ACTION_UP, event.keyCode)
-                                    inputConnection.sendKeyEvent(actionUpEvent)
-                                }
+        }
+        val nowAt = System.currentTimeMillis()
+        val isPress = keyEvent.getPress()
+        val isDown = keyEvent.getDown()
+        val token = when {
+            isBackspace -> "BS"
+            isForwardDel -> "DEL"
+            else -> textToCommit
+        }
+        if (!isPress && !isDown) {
+            heldToken = null
+            if (token != null) return
+        } else if (token != null) {
+            if (isPress) {
+                heldToken = null
+            } else {
+                if (token == heldToken && nowAt - heldAt < 1500L) return
+                heldToken = token
+                heldAt = nowAt
+            }
+            val win = if (isBackspace || isForwardDel || token == " ") 10L else 10L
+            if (token == lastToken && nowAt - lastTokenAt < win) return
+            lastToken = token
+            lastTokenAt = nowAt
+        }
+
+        Log.d(logTag, "onKeyEvent $keyEvent textToCommit:$textToCommit")
+        var ke: KeyEventAndroid? = null
+        if (Build.VERSION.SDK_INT < 33 || textToCommit == null) {
+            ke = KeyEventConverter.toAndroidKeyEvent(keyEvent)
+        }
+        ke?.let { event ->
+            if (tryHandleVolumeKeyEvent(event)) return
+            if (tryHandlePowerKeyEvent(event)) return
+        }
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            getInputMethod()?.let { inputMethod ->
+                inputMethod.getCurrentInputConnection()?.let { inputConnection ->
+                    if (textToCommit != null) {
+                        inputConnection.commitText(textToCommit, 1, null)
+                    } else {
+                        ke?.let {
+                            inputConnection.sendKeyEvent(it)
+                            if (keyEvent.getPress()) {
+                                val upEvt = KeyEventAndroid(KeyEventAndroid.ACTION_UP, it.keyCode)
+                                inputConnection.sendKeyEvent(upEvt)
                             }
                         }
                     }
                 }
-            } else {
-                val handler = Handler(Looper.getMainLooper())
-                handler.post {
-                    ke?.let { event ->
-                        val possibleNodes = possibleAccessibiltyNodes()
-                        Log.d(logTag, "possibleNodes:$possibleNodes")
+            }
+        } else {
+            val handler = Handler(Looper.getMainLooper())
+            handler.post {
+                ke?.let { evt ->
+                    val possibleNodes = possibleAccessibiltyNodes()
+                    Log.d(logTag, "possibleNodes:$possibleNodes")
+                    if (textToCommit != null || isBackspace || isForwardDel) {
                         for (item in possibleNodes) {
-                            val success = trySendKeyEvent(event, item, textToCommit, isBackspace, isForwardDel)
+                            if (item.isEditable || item.text != null) {
+                                trySendKeyEvent(evt, item, textToCommit, isBackspace, isForwardDel)
+                                break
+                            }
+                        }
+                    } else {
+                        for (item in possibleNodes) {
+                            val success = trySendKeyEvent(evt, item, textToCommit, isBackspace, isForwardDel)
                             if (success) {
                                 if (keyEvent.getPress()) {
-                                    val actionUpEvent = KeyEventAndroid(KeyEventAndroid.ACTION_UP, event.keyCode)
-                                    trySendKeyEvent(actionUpEvent, item, null)
+                                    val upEvt = KeyEventAndroid(KeyEventAndroid.ACTION_UP, evt.keyCode)
+                                    trySendKeyEvent(upEvt, item, null)
                                 }
                                 break
                             }
@@ -589,314 +723,235 @@ class InputService : AccessibilityService() {
                 }
             }
         }
-    
-        private fun tryHandleVolumeKeyEvent(event: KeyEventAndroid): Boolean {
-            when (event.keyCode) {
-                KeyEventAndroid.KEYCODE_VOLUME_UP -> {
-                    if (event.action == KeyEventAndroid.ACTION_DOWN) {
-                        volumeController.raiseVolume(null, true, AudioManager.STREAM_SYSTEM)
-                    }
-                    return true
-                }
-                KeyEventAndroid.KEYCODE_VOLUME_DOWN -> {
-                    if (event.action == KeyEventAndroid.ACTION_DOWN) {
-                        volumeController.lowerVolume(null, true, AudioManager.STREAM_SYSTEM)
-                    }
-                    return true
-                }
-                KeyEventAndroid.KEYCODE_VOLUME_MUTE -> {
-                    if (event.action == KeyEventAndroid.ACTION_DOWN) {
-                        volumeController.toggleMute(true, AudioManager.STREAM_SYSTEM)
-                    }
-                    return true
-                }
-                else -> {
-                    return false
-                }
-            }
-        }
-    
-        private fun tryHandlePowerKeyEvent(event: KeyEventAndroid): Boolean {
-            if (event.keyCode == KeyEventAndroid.KEYCODE_POWER) {
-                // Perform power dialog action when action is up
-                if (event.action == KeyEventAndroid.ACTION_UP) {
-                    performGlobalAction(GLOBAL_ACTION_POWER_DIALOG);
-                }
+    }
+
+    private fun tryHandleVolumeKeyEvent(event: KeyEventAndroid): Boolean {
+        when (event.keyCode) {
+            KeyEventAndroid.KEYCODE_VOLUME_UP -> {
+                if (event.action == KeyEventAndroid.ACTION_DOWN) volumeController.raiseVolume(null, true, AudioManager.STREAM_SYSTEM)
                 return true
             }
-            return false
+            KeyEventAndroid.KEYCODE_VOLUME_DOWN -> {
+                if (event.action == KeyEventAndroid.ACTION_DOWN) volumeController.lowerVolume(null, true, AudioManager.STREAM_SYSTEM)
+                return true
+            }
+            KeyEventAndroid.KEYCODE_VOLUME_MUTE -> {
+                if (event.action == KeyEventAndroid.ACTION_DOWN) volumeController.toggleMute(true, AudioManager.STREAM_SYSTEM)
+                return true
+            }
         }
-    
-        private fun insertAccessibilityNode(list: LinkedList<AccessibilityNodeInfo>, node: AccessibilityNodeInfo) {
-            if (node == null) {
-                return
-            }
-            if (list.contains(node)) {
-                return
-            }
-            list.add(node)
+        return false
+    }
+
+    private fun tryHandlePowerKeyEvent(event: KeyEventAndroid): Boolean {
+        if (event.keyCode == KeyEventAndroid.KEYCODE_POWER) {
+            if (event.action == KeyEventAndroid.ACTION_UP) performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
+            return true
         }
-    
-        private fun findChildNode(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
-            if (node == null) {
-                return null
-            }
-            if (node.isEditable() && node.isFocusable()) {
-                return node
-            }
-            val childCount = node.getChildCount()
-            for (i in 0 until childCount) {
-                val child = node.getChild(i)
-                if (child != null) {
-                    if (child.isEditable() && child.isFocusable()) {
-                        return child
-                    }
-                    if (Build.VERSION.SDK_INT < 33) {
-                        child.recycle()
-                    }
-                }
-            }
-            for (i in 0 until childCount) {
-                val child = node.getChild(i)
-                if (child != null) {
-                    val result = findChildNode(child)
-                    if (Build.VERSION.SDK_INT < 33) {
-                        if (child != result) {
-                            child.recycle()
-                        }
-                    }
-                    if (result != null) {
-                        return result
-                    }
-                }
-            }
-            return null
+        return false
+    }
+
+    private fun insertAccessibilityNode(list: LinkedList<AccessibilityNodeInfo>, node: AccessibilityNodeInfo?) {
+        node ?: return
+        if (!list.contains(node)) list.add(node)
+    }
+
+    private fun findChildNode(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        node ?: return null
+        if (node.isEditable && node.isFocusable) return node
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            if (child.isEditable && child.isFocusable) return child
+            val ret = findChildNode(child)
+            if (ret != null) return ret
+            if (Build.VERSION.SDK_INT < 33) child.recycle()
         }
-    
-        private fun possibleAccessibiltyNodes(): LinkedList<AccessibilityNodeInfo> {
-            val linkedList = LinkedList<AccessibilityNodeInfo>()
-            val latestList = LinkedList<AccessibilityNodeInfo>()
-    
-            val focusInput = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-            var focusAccessibilityInput = findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
-    
-            val rootInActiveWindow = getRootInActiveWindow()
-    
-            Log.d(logTag, "focusInput:$focusInput focusAccessibilityInput:$focusAccessibilityInput rootInActiveWindow:$rootInActiveWindow")
-    
-            if (focusInput != null) {
-                if (focusInput.isFocusable() && focusInput.isEditable()) {
-                    insertAccessibilityNode(linkedList, focusInput)
-                } else {
-                    insertAccessibilityNode(latestList, focusInput)
-                }
-            }
-    
-            if (focusAccessibilityInput != null) {
-                if (focusAccessibilityInput.isFocusable() && focusAccessibilityInput.isEditable()) {
-                    insertAccessibilityNode(linkedList, focusAccessibilityInput)
-                } else {
-                    insertAccessibilityNode(latestList, focusAccessibilityInput)
-                }
-            }
-    
-            val childFromFocusInput = findChildNode(focusInput)
-            Log.d(logTag, "childFromFocusInput:$childFromFocusInput")
-    
-            if (childFromFocusInput != null) {
-                insertAccessibilityNode(linkedList, childFromFocusInput)
-            }
-    
-            val childFromFocusAccessibilityInput = findChildNode(focusAccessibilityInput)
-            if (childFromFocusAccessibilityInput != null) {
-                insertAccessibilityNode(linkedList, childFromFocusAccessibilityInput)
-            }
-            Log.d(logTag, "childFromFocusAccessibilityInput:$childFromFocusAccessibilityInput")
-    
-            if (rootInActiveWindow != null) {
-                insertAccessibilityNode(linkedList, rootInActiveWindow)
-            }
-    
-            for (item in latestList) {
-                insertAccessibilityNode(linkedList, item)
-            }
-    
-            return linkedList
-        }
-    
-        private fun trySendKeyEvent(
+        return null
+    }
+
+    private fun possibleAccessibiltyNodes(): LinkedList<AccessibilityNodeInfo> {
+        val linkedList = LinkedList<AccessibilityNodeInfo>()
+        val latestList = LinkedList<AccessibilityNodeInfo>()
+        val focusInput = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        var focusAccessibilityInput = findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
+        val rootInActiveWindow = getRootInActiveWindow()
+        insertAccessibilityNode(latestList, focusInput)
+        insertAccessibilityNode(latestList, focusAccessibilityInput)
+        findChildNode(focusInput)?.let { insertAccessibilityNode(linkedList, it) }
+        findChildNode(focusAccessibilityInput)?.let { insertAccessibilityNode(linkedList, it) }
+        insertAccessibilityNode(linkedList, rootInActiveWindow)
+        linkedList.addAll(latestList)
+        return linkedList
+    }
+
+    private fun trySendKeyEvent(
             event: KeyEventAndroid,
             node: AccessibilityNodeInfo,
             textToCommit: String?,
             isBackspace: Boolean = false,
             isForwardDel: Boolean = false
-        ): Boolean {
-            node.refresh()
-            this.fakeEditTextForTextStateCalculation?.setSelection(0,0)
-            this.fakeEditTextForTextStateCalculation?.setText(null)
-    
-            val text = node.getText()
-            var isShowingHint = false
-            if (Build.VERSION.SDK_INT >= 26) {
-                isShowingHint = node.isShowingHintText()
+        ) : Boolean {
+        node.refresh()
+        fakeEditTextForTextStateCalculation?.setSelection(0,0)
+        fakeEditTextForTextStateCalculation?.setText("")
+        var text = node.text
+        var isShowingHint = false
+        if(Build.VERSION.SDK_INT >= 26) isShowingHint = node.isShowingHintText
+        var start = node.textSelectionStart
+        var end = node.textSelectionEnd
+        text?.let {
+            if(start>it.length) start = it.length
+            if(end>it.length) end = it.length
+            if(start>end){
+                val tmp = start
+                start = end
+                end = tmp
             }
-    
-            var textSelectionStart = node.textSelectionStart
-            var textSelectionEnd = node.textSelectionEnd
-    
-            if (text != null) {
-                if (textSelectionStart > text.length) {
-                    textSelectionStart = text.length
-                }
-                if (textSelectionEnd > text.length) {
-                    textSelectionEnd = text.length
-                }
-                if (textSelectionStart > textSelectionEnd) {
-                    textSelectionStart = textSelectionEnd
-                }
+        }
+        var success = false
+        if (isBackspace || isForwardDel) {
+            val cur = if (isShowingHint) "" else (text ?: "")
+            var from = if (start in 0..cur.length) start else cur.length
+            var to = if (end in 0..cur.length) end else cur.length
+            if (from > to) {
+                val tmp = from
+                from = to
+                to = tmp
             }
-    
-            var success = false
-    
-            Log.d(logTag, "existing text:$text textToCommit:$textToCommit textSelectionStart:$textSelectionStart textSelectionEnd:$textSelectionEnd")
- 
-            if (isBackspace || isForwardDel) {
-                val cur = if (isShowingHint) "" else (text ?: "")
-                var s = if (textSelectionStart in 0..cur.length) textSelectionStart else cur.length
-                var e = if (textSelectionEnd in 0..cur.length) textSelectionEnd else cur.length
-                if (s > e) { val t = s; s = e; e = t }
-                val from: Int
-                val to: Int
-                if (isBackspace) {
-                    from = if (s > 0) s - 1 else 0
-                    to = e
-                } else {
-                    from = s
-                    to = if (e < cur.length) e + 1 else e
-                }
-                val newText = cur.substring(0, from) + cur.substring(to)
-                this.fakeEditTextForTextStateCalculation?.setText(newText)
-                this.fakeEditTextForTextStateCalculation?.setSelection(from)
-                success = updateTextAndSelectionForAccessibiltyNode(node)
-            } else if (textToCommit != null) {
-                if ((textSelectionStart == -1) || (textSelectionEnd == -1)) {
-                    val newText = textToCommit
-                    this.fakeEditTextForTextStateCalculation?.setText(newText)
-                    success = updateTextForAccessibilityNode(node)
-                } else if (text != null) {
-                    this.fakeEditTextForTextStateCalculation?.setText(text)
-                    this.fakeEditTextForTextStateCalculation?.setSelection(
-                        textSelectionStart,
-                        textSelectionEnd
-                    )
-                    this.fakeEditTextForTextStateCalculation?.text?.insert(textSelectionStart, textToCommit)
-                    success = updateTextAndSelectionForAccessibiltyNode(node)
-                }
+            if (isBackspace) {
+                from = if (from > 0) from - 1 else 0
             } else {
-                if (isShowingHint) {
-                    this.fakeEditTextForTextStateCalculation?.setText(null)
-                } else {
-                    this.fakeEditTextForTextStateCalculation?.setText(text)
-                }
-                if (textSelectionStart != -1 && textSelectionEnd != -1) {
-                    Log.d(logTag, "setting selection $textSelectionStart $textSelectionEnd")
-                    this.fakeEditTextForTextStateCalculation?.setSelection(
-                        textSelectionStart,
-                        textSelectionEnd
-                    )
-                }
-    
-                this.fakeEditTextForTextStateCalculation?.let {
-                    // This is essiential to make sure layout object is created. OnKeyDown may not work if layout is not created.
-                    val rect = Rect()
-                    node.getBoundsInScreen(rect)
-    
-                    it.layout(rect.left, rect.top, rect.right, rect.bottom)
-                    it.onPreDraw()
-                    if (event.action == KeyEventAndroid.ACTION_DOWN) {
-                        val succ = it.onKeyDown(event.getKeyCode(), event)
-                        Log.d(logTag, "onKeyDown $succ")
-                    } else if (event.action == KeyEventAndroid.ACTION_UP) {
-                        val success = it.onKeyUp(event.getKeyCode(), event)
-                        Log.d(logTag, "keyup $success")
-                    } else {}
-                }
-    
-                success = updateTextAndSelectionForAccessibiltyNode(node)
+                to = if (to < cur.length) to + 1 else to
             }
-            return success
-        }
-    
-        fun updateTextForAccessibilityNode(node: AccessibilityNodeInfo): Boolean {
-            var success = false
-            this.fakeEditTextForTextStateCalculation?.text?.let {
-                val arguments = Bundle()
-                arguments.putCharSequence(
-                    AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                    it.toString()
-                )
-                success = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
+            val newText = cur.substring(0, from) + cur.substring(to)
+            fakeEditTextForTextStateCalculation?.setText(newText)
+            fakeEditTextForTextStateCalculation?.setSelection(from)
+            success = updateTextAndSelectionForAccessibiltyNode(node)
+        } else if (textToCommit != null) {
+            val oldText = if (isShowingHint) "" else (text ?: "")
+            val ins = if (start >= 0 && start <= oldText.length) start else oldText.length
+            val newText = oldText.substring(0, ins) + textToCommit + oldText.substring(ins)
+            fakeEditTextForTextStateCalculation?.setText(newText)
+            fakeEditTextForTextStateCalculation?.setSelection(ins + textToCommit.length)
+            success = updateTextAndSelectionForAccessibiltyNode(node)
+        }else{
+            fakeEditTextForTextStateCalculation?.setText(if(isShowingHint) "" else text)
+            if(start!=-1 && end!=-1){
+                fakeEditTextForTextStateCalculation?.setSelection(start,end)
             }
-            return success
-        }
-    
-        fun updateTextAndSelectionForAccessibiltyNode(node: AccessibilityNodeInfo): Boolean {
-            var success = updateTextForAccessibilityNode(node)
-    
-            if (success) {
-                val selectionStart = this.fakeEditTextForTextStateCalculation?.selectionStart
-                val selectionEnd = this.fakeEditTextForTextStateCalculation?.selectionEnd
-    
-                if (selectionStart != null && selectionEnd != null) {
-                    val arguments = Bundle()
-                    arguments.putInt(
-                        AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT,
-                        selectionStart
-                    )
-                    arguments.putInt(
-                        AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT,
-                        selectionEnd
-                    )
-                    success = node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)
-                    Log.d(logTag, "Update selection to $selectionStart $selectionEnd success:$success")
-                }
-            }
-    
-            return success
-        }
-    
-    
-        override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        }
-    
-        override fun onServiceConnected() {
-            super.onServiceConnected()
-            ctx = this
-            val info = AccessibilityServiceInfo()
-            if (Build.VERSION.SDK_INT >= 33) {
-                info.flags = FLAG_INPUT_METHOD_EDITOR or FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-            } else {
-                info.flags = FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-            }
-            setServiceInfo(info)
-            fakeEditTextForTextStateCalculation = EditText(this)
-            // Size here doesn't matter, we won't show this view.
-            fakeEditTextForTextStateCalculation?.layoutParams = LayoutParams(100, 100)
+            val rect = Rect()
+            node.getBoundsInScreen(rect)
+            fakeEditTextForTextStateCalculation?.layout(rect.left,rect.top,rect.right,rect.bottom)
             fakeEditTextForTextStateCalculation?.onPreDraw()
-            val layout = fakeEditTextForTextStateCalculation?.getLayout()
-            Log.d(logTag, "fakeEditTextForTextStateCalculation layout:$layout")
-            Log.d(logTag, "onServiceConnected!")
+            success = updateTextAndSelectionForAccessibiltyNode(node)
+        }
+        return success
+    }
+
+    fun updateTextForAccessibilityNode(node: AccessibilityNodeInfo): Boolean {
+        fakeEditTextForTextStateCalculation?.text?.let{
+            val bundle = Bundle()
+            bundle.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,it)
+            return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,bundle)
+        }
+        return false
+    }
+
+    fun updateTextAndSelectionForAccessibiltyNode(node: AccessibilityNodeInfo): Boolean {
+        var ok = updateTextForAccessibilityNode(node)
+        fakeEditTextForTextStateCalculation?.let {
+            val s = it.selectionStart
+            val e = it.selectionEnd
+            val bundle = Bundle()
+            bundle.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, s)
+            bundle.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, e)
+            ok = ok && node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION,bundle)
+        }
+        return ok
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        event ?: return
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+        val cls = event.className?.toString() ?: ""
+        val effectiveSet = getEffectiveLockPackageSet()
+        if (globalLockEnable && !tempWifiBypass && pkg in effectiveSet) {
+            performGlobalAction(GLOBAL_ACTION_HOME)
+        }
+        Log.d("lockdebug", "EVENT pkg=$pkg cls=$cls lock=$globalLockEnable bypass=$tempWifiBypass")
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        ctx = this
+        //”≈œ»º”‘ÿ∫⁄√˚µ•ª∫¥Ê
+        loadRemotePackageFromCache(applicationContext)
+    
+        //ø™ª˙◊‘∆Ù◊‘∂Ø¿πΩÿ¬ﬂº≠
+        val bootLockEnable = FFI.getLocalOption("boot_lock_enable")
+        if ("Y" == bootLockEnable) {
+            startLockPoll()
+            globalLockEnable = true
         }
     
-        override fun onDestroy() {
-            ctx = null
-            // ÂèñÊ∂àÊâÄÊúâÊú™ÊâßË°åÁöÑÂè≥ÈîÆ‰ªªÂä°ÔºåÈÅøÂÖçÂÜÖÂ≠òÊ≥ÑÊºè
-            removeAllRightClickRunnables()
-            timer.purge()
-            mainHandler.removeCallbacksAndMessages(null) // Ê∏ÖÁ©∫ÊâÄÊúâHandler‰ªªÂä°
-            super.onDestroy()
+        val info = AccessibilityServiceInfo()
+        info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+                AccessibilityEvent.TYPE_WINDOWS_CHANGED or
+                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        if (Build.VERSION.SDK_INT >= 33) {
+            info.flags = FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        } else {
+            info.flags = FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
-    
-        override fun onInterrupt() {}
+        setServiceInfo(info)
+        fakeEditTextForTextStateCalculation = android.widget.EditText(this).apply {
+            layoutParams = android.view.ViewGroup.LayoutParams(100,100)
+        }
+    }
+
+    fun recoverWifiBypass() {
+        pendingWifiClick = false
+        tempWifiBypass = false
+        Log.d(logTag, "wifi bypass recovered")
+    }
+
+    fun doWifiClickAndHome(x: Int, y: Int) {
+        try {
+            val path = Path()
+            path.moveTo(x.toFloat(), y.toFloat())
+            val stroke = GestureDescription.StrokeDescription(path, 0, 100L)
+            val builder = GestureDescription.Builder()
+            builder.addStroke(stroke)
+
+            dispatchGesture(builder.build(), object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    Log.d(logTag, "wifi click completed")
+                    mainHandler.postDelayed({
+                        performGlobalAction(GLOBAL_ACTION_HOME)
+                        recoverWifiBypass()
+                    }, 1000L)
+                }
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    Log.e(logTag, "wifi click cancelled")
+                    recoverWifiBypass()
+                }
+            }, null)
+        } catch (e: Exception) {
+            Log.e(logTag, "wifi click error $e")
+            recoverWifiBypass()
+        }
+    }
+
+    override fun onDestroy() {
+        ctx = null
+        removeAllRightClickRunnables()
+        pendingWifiClick = false
+        timer.purge()
+        mainHandler.removeCallbacksAndMessages(null)
+        lockPollHandler.removeCallbacks(lockPollRunnable)
+        super.onDestroy()
+    }
+
+    override fun onInterrupt() {}
 }
-//ÔºàÊ≥®ÔºöÂÜÖÂÆπÁî±AIÁîüÊàêÔºâ
