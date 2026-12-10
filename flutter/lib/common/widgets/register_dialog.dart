@@ -175,12 +175,14 @@ Future<void> registerRecoverDialog() async {
             ),
           ],
           DialogTextField(
-              title: translate('小学名称是什么？'), controller: a1Ctrl),
+              title: translate('找回问题1:小学名称是什么？'), controller: a1Ctrl),
           DialogTextField(
-              title: translate('最爱吃的东西是什么？'), controller: a2Ctrl),
+              title: translate('找回问题2:最爱吃的什么？'), controller: a2Ctrl),
           DialogTextField(
-              title: translate('最好的朋友是谁？'), controller: a3Ctrl),
-          if (tab == 1) PasswordWidget(title: '新密码', controller: npCtrl),
+              title: translate('找回问题3:最好的朋友是谁？'), controller: a3Ctrl),
+          if (tab == 1) ...[
+            PasswordWidget(title: '新密码', controller: npCtrl),
+          ],
           if (err != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
