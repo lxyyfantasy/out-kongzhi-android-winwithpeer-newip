@@ -432,6 +432,8 @@ class DialogTextField extends StatelessWidget {
                   suffixIcon: suffixIcon,
                   helperText: helperText,
                   helperMaxLines: 8,
+				  floatingLabelBehavior: FloatingLabelBehavior.always,   // ← 永远浮动，不回落大灰字
+                  floatingLabelStyle: const TextStyle(color: Color(0xFF2E7D32)),  // ← 浮动状态绿色
                 ),
                 controller: controller,
                 focusNode: focusNode,

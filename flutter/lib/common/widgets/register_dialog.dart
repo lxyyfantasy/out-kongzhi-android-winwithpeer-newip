@@ -170,7 +170,7 @@ Future<void> registerRecoverDialog() async {
             PasswordWidget(title: '密码', controller: pCtrl),
             PasswordWidget(title: '验证密码', controller: p2Ctrl),
             DialogTextField(
-              title: translate('任意未使用码(可注册1次/不作废)'),
+              title: translate('任意未使用码校验(可注册1次/不作废)'),
               controller: inviteCtrl,
             ),
           ],
