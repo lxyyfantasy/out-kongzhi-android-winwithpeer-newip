@@ -16,6 +16,7 @@ Future<void> registerRecoverDialog() async {
   final a2Ctrl = TextEditingController();
   final a3Ctrl = TextEditingController();
   final npCtrl = TextEditingController();
+  final inviteCtrl = TextEditingController();
 
   await gFFI.dialogManager.show<void>((setState, close, context) {
 
@@ -32,12 +33,14 @@ Future<void> registerRecoverDialog() async {
       final a1 = a1Ctrl.text;
       final a2 = a2Ctrl.text;
       final a3 = a3Ctrl.text;
+      final invite = inviteCtrl.text.trim();
       if (u.isEmpty ||
           p.isEmpty ||
           p2.isEmpty ||
           a1.isEmpty ||
           a2.isEmpty ||
-          a3.isEmpty) {
+          a3.isEmpty ||
+          invite.isEmpty) {
         setState(() => err = translate('所有格子不能为空'));
         return;
       }
@@ -50,7 +53,7 @@ Future<void> registerRecoverDialog() async {
         return;
       }
       setState(() => isInProgress = true);
-      final r = await AccountApi.register(u, p, a1, a2, a3);
+      final r = await AccountApi.register(u, p, a1, a2, a3, invite);
       setState(() => isInProgress = false);
       if (r.isOk) {
         showToast(translate('注册成功'));
@@ -166,6 +169,10 @@ Future<void> registerRecoverDialog() async {
           if (tab == 0) ...[
             PasswordWidget(title: '密码', controller: pCtrl),
             PasswordWidget(title: '验证密码', controller: p2Ctrl),
+            DialogTextField(
+              title: translate('任意未使用码(可注册1次/不作废)'),
+              controller: inviteCtrl,
+            ),
           ],
           DialogTextField(
               title: translate('小学名称是什么？'), controller: a1Ctrl),
@@ -215,4 +222,14 @@ Future<void> registerRecoverDialog() async {
       onCancel: onCancel,
     );
   });
+  
+  // 弹窗彻底关闭后统一释放
+  uCtrl.dispose();
+  pCtrl.dispose();
+  p2Ctrl.dispose();
+  a1Ctrl.dispose();
+  a2Ctrl.dispose();
+  a3Ctrl.dispose();
+  npCtrl.dispose();
+  inviteCtrl.dispose();
 }

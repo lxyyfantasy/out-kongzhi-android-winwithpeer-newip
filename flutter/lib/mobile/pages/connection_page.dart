@@ -238,7 +238,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Text(
-              '请不要对外提供任何个人信息和密码；开通不在有效期ID留存3天后清除、空账号留存7天后销户；普通密码界面显示，重要密码界面会导致黑屏不显示，多次按回退键可退出，重要密码请在自己设备登录使用；控制端连接设备时为唯一操作端，不支持多端并行。',
+              '请不要对外提供任何个人信息和密码；连接设备后请认真阅读须知；开通不在有效期ID留存3天后清除、空账号留存7天后销户；安全限制重要密码界面黑屏不显示，多次回退退出；控制端连接设备时为唯一操作端，不支持多端并行。',
               style: const TextStyle(
                 fontSize: 11,
                 height: 1.4,

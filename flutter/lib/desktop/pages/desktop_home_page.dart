@@ -195,13 +195,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                                "请不要对外提供任何个人信息和密码，重要密码安全界面会导致黑不显示，多次按回退即可退出，重要密码请在自己设备登录使用。",
-                                style: TextStyle(
-                                    fontSize: 14,
-                                    color: Colors.black,
-                                    height: 1.6)),
-                            SizedBox(height: 12),
                             Text("本软件基于 RustDesk 开源项目修改，遵循 AGPL-3.0 许可证。",
                                 style: TextStyle(
                                     fontSize: 14,

@@ -115,7 +115,7 @@ class AccountApi {
   }
 
   static Future<AccountApiResult> register(String username, String password,
-      String a1, String a2, String a3) async {
+      String a1, String a2, String a3, String inviteCode) async {
     try {
       final base = await _base();
       final resp = await http
@@ -129,6 +129,7 @@ class AccountApi {
               'answer2': a2,
               'answer3': a3,
               'rustdesk_id': await bind.mainGetMyId(),
+              'invite_code': inviteCode,
             }),
           )
           .timeout(_timeout);
