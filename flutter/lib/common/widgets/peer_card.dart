@@ -1297,7 +1297,7 @@ class AddressBookPeerCard extends BasePeerCard {
         _connectAction(context),
         MenuEntryDivider(),
         _activateAction(context, 'lease', '开通激活'),
-        _activateAction(context, 'host', '托管激活'),
+        _activateAction(context, 'host', '服务激活'),
       ];
   }
 

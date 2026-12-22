@@ -721,7 +721,7 @@ String formatLedgerLine(DeviceLedgerInfo? info) {
   final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
   if (info == null) {
-    return '开通：  托管：';
+    return '开通：  服务：';
   }
 
   bool red = false;
@@ -750,7 +750,7 @@ String formatLedgerLine(DeviceLedgerInfo? info) {
     hostValue = diff <= 0 ? '已到期' : '${(diff / 86400).ceil()}天';
   }
 
-  return '开通：$leaseValue  托管：$hostValue';
+  return '开通：$leaseValue  服务：$hostValue';
 }
 
 closeConnection({String? id}) {
