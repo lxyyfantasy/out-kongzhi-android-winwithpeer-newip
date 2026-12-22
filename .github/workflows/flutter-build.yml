@@ -103,28 +103,31 @@ jobs:
           version: ${{ env.LLVM_VERSION }}
 
       - name: Install flutter
+        id: flutter-setup
         uses: subosito/flutter-action@v2.12.0
         with:
           channel: "stable"
           flutter-version: ${{ env.FLUTTER_VERSION }}
 
-      - name: Warm-up path
-        run: echo "path updated"
-
       - name: Replace engine with rustdesk custom flutter engine
         run: |
-          flutter doctor -v
-          flutter precache --windows
+          $flutterExe = Join-Path "${{ steps.flutter-setup.outputs.CACHE-PATH }}" "bin\flutter.exe"
+          & $flutterExe doctor -v
+          & $flutterExe precache --windows
           Invoke-WebRequest -Uri https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip -OutFile windows-x64-release.zip
           Expand-Archive -Path windows-x64-release.zip -DestinationPath windows-x64-release
-          mv -Force windows-x64-release/*  C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x64-release/
+          $engineDest = Join-Path "${{ steps.flutter-setup.outputs.CACHE-PATH }}" "bin\cache\artifacts\engine\windows-x64-release\"
+          Move-Item -Force windows-x64-release/* $engineDest
 
       - name: Patch flutter
         shell: bash
+        env:
+          FLUTTER_CACHE: ${{ steps.flutter-setup.outputs.CACHE-PATH }}
+          FLUTTER_VERSION: ${{ env.FLUTTER_VERSION }}
         run: |
-          cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff $(dirname $(dirname $(which flutter)))
-          cd $(dirname $(dirname $(which flutter)))
-          [[ "3.24.5" == ${{env.FLUTTER_VERSION}} ]] && git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
+          cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff "${FLUTTER_CACHE}"
+          cd "${FLUTTER_CACHE}"
+          [[ "3.24.5" == "${FLUTTER_VERSION}" ]] && git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@v1
