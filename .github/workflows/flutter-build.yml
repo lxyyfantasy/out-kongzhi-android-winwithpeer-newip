@@ -125,7 +125,9 @@ jobs:
           Copy-Item $patchFile $flutterRoot
           Set-Location $flutterRoot
           if("3.24.5" -eq "${{ env.FLUTTER_VERSION }}"){
-            git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
+            if(Get-Command git -ErrorAction SilentlyContinue){
+              git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
+            }
           }
         shell: pwsh
 
