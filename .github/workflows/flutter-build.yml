@@ -103,28 +103,22 @@ jobs:
           version: ${{ env.LLVM_VERSION }}
 
       - name: Install flutter
-        uses: subosito/flutter-action@v2.12.0
-        with:
-          channel: "stable"
-          flutter-version: ${{ env.FLUTTER_VERSION }}
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch ${{ env.FLUTTER_VERSION }} https://github.com/flutter/flutter.git C:\flutter
+          Add-Content -Path $env:GITHUB_PATH -Value "C:\flutter\bin"
 
       - name: Flutter doctor and replace custom engine
         shell: pwsh
         run: |
-          $exe = Get-ChildItem -Path C:\hostedtoolcache\windows\flutter -Recurse -Filter flutter.bat | Select-Object -First 1
-          Write-Host "using $($exe.FullName)"
-          $env:Path = "$($exe.DirectoryName);$env:Path"
           flutter doctor -v
           flutter precache --windows
           Invoke-WebRequest -Uri https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip -OutFile windows-x64-release.zip
           Expand-Archive -Path windows-x64-release.zip -DestinationPath windows-x64-release
-          $flutterRoot = Split-Path $exe.DirectoryName -Parent
-          $engineDest = Join-Path $flutterRoot "cache\artifacts\engine\windows-x64-release\"
-          Move-Item -Force windows-x64-release/* $engineDest
+          Move-Item -Force windows-x64-release/* C:\flutter\cache\artifacts\engine\windows-x64-release\
 
       - name: Patch flutter
         run: |
-          $env:Path = "$((Get-ChildItem -Path C:\hostedtoolcache\windows\flutter -Recurse -Filter flutter.bat | Select-Object -First 1).DirectoryName);$env:Path"
           $flutterRoot = (Get-Command flutter).Source | Split-Path -Parent | Split-Path -Parent
           $patchFile = Join-Path $pwd ".github\patches\flutter_3.24.4_dropdown_menu_enableFilter.diff"
           Copy-Item $patchFile $flutterRoot
