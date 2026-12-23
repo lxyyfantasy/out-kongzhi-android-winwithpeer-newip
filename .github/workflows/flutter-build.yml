@@ -108,24 +108,23 @@ jobs:
           channel: "stable"
           flutter-version: ${{ env.FLUTTER_VERSION }}
 
-      - name: Export flutter to PATH
-        shell: pwsh
-        run: Add-Content -Path $env:GITHUB_PATH -Value "$env:FLUTTER_ROOT\bin"
-
       - name: Flutter doctor and replace custom engine
         shell: pwsh
         run: |
-          $env:Path = "$env:FLUTTER_ROOT\bin;$env:Path"
+          $exe = Get-ChildItem -Path C:\hostedtoolcache\windows\flutter -Recurse -Filter flutter.bat | Select-Object -First 1
+          Write-Host "using $($exe.FullName)"
+          $env:Path = "$($exe.DirectoryName);$env:Path"
           flutter doctor -v
           flutter precache --windows
           Invoke-WebRequest -Uri https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip -OutFile windows-x64-release.zip
           Expand-Archive -Path windows-x64-release.zip -DestinationPath windows-x64-release
-          $flutterRoot = (Get-Command flutter).Source | Split-Path -Parent | Split-Path -Parent
+          $flutterRoot = Split-Path $exe.DirectoryName -Parent
           $engineDest = Join-Path $flutterRoot "cache\artifacts\engine\windows-x64-release\"
           Move-Item -Force windows-x64-release/* $engineDest
 
       - name: Patch flutter
         run: |
+          $env:Path = "$((Get-ChildItem -Path C:\hostedtoolcache\windows\flutter -Recurse -Filter flutter.bat | Select-Object -First 1).DirectoryName);$env:Path"
           $flutterRoot = (Get-Command flutter).Source | Split-Path -Parent | Split-Path -Parent
           $patchFile = Join-Path $pwd ".github\patches\flutter_3.24.4_dropdown_menu_enableFilter.diff"
           Copy-Item $patchFile $flutterRoot
